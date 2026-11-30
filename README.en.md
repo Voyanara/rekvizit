@@ -57,7 +57,7 @@ PSR-18 HTTP client (Guzzle, Symfony HttpClient, ...); it is discovered automatic
 | PHP | 8.3, 8.4, 8.5 | all three |
 | Laravel | 12, 13 | on every PHP version, with the lowest and the highest dependencies |
 | Symfony Validator | 7.3+, 8.x (8.x needs PHP 8.4+) | together with the Laravel tests |
-| Faker (test data) | `fakerphp/faker` 1.23.1+ | |
+| Faker (test data) | `fakerphp/faker` 1.24+ | |
 
 ## Validation
 

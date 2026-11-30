@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- CI: the tests need FakerPHP 1.24+. FakerPHP 1.23 triggers PHP 8.4 deprecations (implicitly nullable parameters),
+  which failed the runs with the lowest dependencies depending on the order of the tests. The package itself
+  does not depend on Faker.
+
 ## [0.3.0] - 2026-11-30
 
 Payment QR codes, test data and PHP 8.3.
