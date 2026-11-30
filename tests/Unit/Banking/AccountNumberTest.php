@@ -138,6 +138,18 @@ final class AccountNumberTest extends TestCase
         self::assertFalse(AccountNumber::fromString('30114B84600000000501')->isCorrespondentAccount(), 'LORO account at a bank');
     }
 
+    public function test_an_account_known_to_be_at_the_bank_of_russia_is_checked_with_the_bank_of_russia_rule(): void
+    {
+        // 30111 is usually a LORO account at a commercial bank, but this participant holds it at the Bank of Russia
+        // as its correspondent account (directory of 2026-11-30).
+        $number = AccountNumber::fromString('30111810990330000199');
+        $bik = Bik::fromString('049033199');
+
+        self::assertFalse($number->matches($bik));
+        self::assertTrue($number->matchesAtBankOfRussia($bik));
+        self::assertFalse(AccountNumber::fromString('40702810938000000001')->matchesAtBankOfRussia(Bik::fromString('044525225')));
+    }
+
     public function test_knows_which_accounts_are_opened_at_the_bank_of_russia(): void
     {
         self::assertTrue(AccountNumber::fromString('30101810400000000225')->isOpenedAtBankOfRussia());

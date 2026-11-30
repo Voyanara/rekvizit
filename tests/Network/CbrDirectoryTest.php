@@ -34,6 +34,17 @@ final class CbrDirectoryTest extends TestCase
                     self::assertTrue($account->number->matches($account->bankOfRussiaBik), $account->number->value);
                 }
             }
+
+            // The bank's BIK and its correspondent account (or the single treasury account of a Federal
+            // Treasury office) must match; directory accounts are opened at the Bank of Russia.
+            $correspondent = $bank->correspondentAccount();
+
+            if ($correspondent !== null) {
+                self::assertTrue(
+                    $correspondent->number->matchesAtBankOfRussia($bank->bik),
+                    $bank->bik->value . ' / ' . $correspondent->number->value,
+                );
+            }
         }
     }
 }

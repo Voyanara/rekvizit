@@ -123,9 +123,16 @@ final readonly class AccountNumber implements Stringable
      */
     public function matches(Bik $bik): bool
     {
-        $digits = $this->conditionalNumber($bik) . strtr($this->value, self::LETTER_DIGITS);
+        return $this->keyMatches($this->conditionalNumber($bik));
+    }
 
-        return Checksum::weightedSum($digits, self::KEY_WEIGHTS) % 10 === 0;
+    /**
+     * Like matches(), for an account that is known to be opened at the Bank of Russia (for example, an account
+     * from the BIC directory): the conditional number is always "0" + digits 5-6 of the BIK.
+     */
+    public function matchesAtBankOfRussia(Bik $bik): bool
+    {
+        return $this->keyMatches('0' . substr($bik->value, 4, 2));
     }
 
     /**
@@ -144,21 +151,41 @@ final readonly class AccountNumber implements Stringable
         return substr($this->value, 5, 3);
     }
 
+    /**
+     * A correspondent account or subaccount of a credit institution at the Bank of Russia (30101, 30103, ...).
+     */
     public function isCorrespondentAccount(): bool
     {
-        return str_starts_with($this->value, self::CORRESPONDENT_ACCOUNT_PREFIX);
+        return \in_array($this->balanceAccount(), self::CORRESPONDENT_ACCOUNTS, true);
+    }
+
+    /**
+     * An account that a participant holds at the Bank of Russia: a correspondent account or a treasury
+     * office account (the single treasury account 40102, 40116). Its key uses the Bank of Russia rule.
+     */
+    public function isOpenedAtBankOfRussia(): bool
+    {
+        return \in_array($this->balanceAccount(), self::BANK_OF_RUSSIA_ACCOUNTS, true);
     }
 
     /**
      * Digits 7-9 of the BIK for an account in a credit institution; "0" + digits 5-6 of the BIK
-     * for an account in a Bank of Russia division and for a correspondent account.
+     * for an account in a Bank of Russia division and for an account a participant holds at the Bank of Russia.
      */
     private function conditionalNumber(Bik $bik): string
     {
-        if ($bik->isBankOfRussiaDivision() || $this->isCorrespondentAccount()) {
+        if ($bik->isBankOfRussiaDivision() || $this->isOpenedAtBankOfRussia()) {
+            // Same rule as matchesAtBankOfRussia().
             return '0' . substr($bik->value, 4, 2);
         }
 
         return substr($bik->value, 6, 3);
+    }
+
+    private function keyMatches(string $conditionalNumber): bool
+    {
+        $digits = $conditionalNumber . strtr($this->value, self::LETTER_DIGITS);
+
+        return Checksum::weightedSum($digits, self::KEY_WEIGHTS) % 10 === 0;
     }
 }

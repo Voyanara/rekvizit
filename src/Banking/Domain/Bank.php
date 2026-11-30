@@ -66,14 +66,13 @@ final readonly class Bank
     }
 
     /**
-     * The working correspondent account, or null when the participant has none.
+     * The working correspondent account, or null when the participant has none. For a Federal Treasury office
+     * it is the single treasury account (40102), which payment documents give as the correspondent account.
      */
     public function correspondentAccount(): ?BankAccount
     {
-        return array_find(
-            $this->accounts,
-            static fn(BankAccount $account): bool => $account->isCorrespondent() && $account->isActive(),
-        );
+        return $this->activeAccountOfType(AccountType::Correspondent)
+            ?? $this->activeAccountOfType(AccountType::SingleTreasury);
     }
 
     /**
@@ -82,5 +81,13 @@ final readonly class Bank
     public function swift(): ?string
     {
         return $this->swiftCodes[0] ?? null;
+    }
+
+    private function activeAccountOfType(AccountType $type): ?BankAccount
+    {
+        return array_find(
+            $this->accounts,
+            static fn(BankAccount $account): bool => $account->typeCode === $type->value && $account->isActive(),
+        );
     }
 }
