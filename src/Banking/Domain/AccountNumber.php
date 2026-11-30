@@ -38,7 +38,18 @@ final readonly class AccountNumber implements Stringable
 
     private const array KEY_WEIGHTS = [7, 1, 3, 7, 1, 3, 7, 1, 3, 7, 1, 3, 7, 1, 3, 7, 1, 3, 7, 1, 3, 7, 1];
 
-    private const string CORRESPONDENT_ACCOUNT_PREFIX = '30101';
+    /**
+     * Correspondent accounts and subaccounts of credit institutions opened at the Bank of Russia.
+     * Checked against the real directory: the key of every such account matches "0" + digits 5-6 of the BIK.
+     */
+    private const array CORRESPONDENT_ACCOUNTS = ['30101', '30103', '30105', '30124', '30127'];
+
+    /**
+     * Accounts of participants opened at the Bank of Russia: correspondent accounts, and the single treasury
+     * account (40102) and treasury accounts (40116) of the Federal Treasury offices.
+     * Not 30111 or 30114: at commercial banks these are LORO accounts with the usual key.
+     */
+    private const array BANK_OF_RUSSIA_ACCOUNTS = [...self::CORRESPONDENT_ACCOUNTS, '40102', '40116'];
 
     private function __construct(
         public string $value,

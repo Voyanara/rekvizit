@@ -38,6 +38,16 @@ final class AccountNumberTest extends TestCase
         yield 'account in a Bank of Russia division, 005' => ['40102810100000010001', '049805001'];
         yield 'client account, conditional number 746' => ['40602810700000000025', '049805746'];
         yield 'cyrillic letter in position 6, 312' => ['30114В84600000000501', '044525312'];
+
+        // Accounts of participants opened at the Bank of Russia, checked against the participant's own BIK
+        // ("0" + digits 5-6). Real data from the directory of 2026-11-29.
+        yield 'correspondent subaccount 30103 (АО РНКО "НОДА")' => ['30103810845374525989', '044525989'];
+        yield 'correspondent subaccount 30105 (НКО АО ПРЦ)' => ['30105810900000000505', '044030505'];
+        yield 'correspondent subaccount 30124 (ООО НКО "Тайдон")' => ['30124810445373207777', '043207777'];
+        yield 'correspondent subaccount 30127 (ГК "АСВ")' => ['30127810945250000051', '044525051'];
+        yield 'single treasury account 40102 (УФК по Кировской области)' => ['40102810345370000033', '013304182'];
+        yield 'single treasury account 40102 (Moscow)' => ['40102810545370000003', '004525988'];
+        yield 'treasury account 40116 (УФК по Воронежской области)' => ['40116810945376614012', '042001100'];
         yield 'latin letter in position 6, 312' => ['30114B84600000000501', '044525312'];
     }
 
@@ -124,5 +134,15 @@ final class AccountNumberTest extends TestCase
         self::assertSame('810', $number->currencyCode());
         self::assertFalse($number->isCorrespondentAccount());
         self::assertTrue(AccountNumber::fromString('30101810400000000225')->isCorrespondentAccount());
+        self::assertTrue(AccountNumber::fromString('30103810845374525989')->isCorrespondentAccount());
+        self::assertFalse(AccountNumber::fromString('30114B84600000000501')->isCorrespondentAccount(), 'LORO account at a bank');
+    }
+
+    public function test_knows_which_accounts_are_opened_at_the_bank_of_russia(): void
+    {
+        self::assertTrue(AccountNumber::fromString('30101810400000000225')->isOpenedAtBankOfRussia());
+        self::assertTrue(AccountNumber::fromString('40102810545370000003')->isOpenedAtBankOfRussia());
+        self::assertFalse(AccountNumber::fromString('40702810938000000001')->isOpenedAtBankOfRussia());
+        self::assertFalse(AccountNumber::fromString('30111810100000000001')->isOpenedAtBankOfRussia());
     }
 }

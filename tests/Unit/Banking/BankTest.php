@@ -64,6 +64,26 @@ final class BankTest extends TestCase
         self::assertNull($this->sberbank(accounts: [$closed, $other])->correspondentAccount());
     }
 
+    public function test_a_treasury_office_uses_its_single_treasury_account_as_the_correspondent_account(): void
+    {
+        $bank = $this->sberbank(typeCode: '52', accounts: [
+            $this->account('40116810945376614012', 'TRSA'),
+            $this->account('40102810545370000003', 'UTRA'),
+        ]);
+
+        self::assertSame('40102810545370000003', $bank->correspondentAccount()?->number->value);
+    }
+
+    public function test_a_correspondent_account_is_preferred_to_a_single_treasury_account(): void
+    {
+        $bank = $this->sberbank(accounts: [
+            $this->account('40102810545370000003', 'UTRA'),
+            $this->account('30101810400000000225', 'CRSA'),
+        ]);
+
+        self::assertSame('30101810400000000225', $bank->correspondentAccount()?->number->value);
+    }
+
     public function test_handles_codes_that_are_not_known_yet(): void
     {
         $bank = $this->sberbank(typeCode: '77', statusCode: 'PSXX');

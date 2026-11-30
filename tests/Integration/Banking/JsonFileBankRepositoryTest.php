@@ -98,6 +98,54 @@ final class JsonFileBankRepositoryTest extends TestCase
         self::assertSame(['bik.json'], array_values(array_diff((array) scandir($this->root), ['.', '..'])));
     }
 
+    /**
+     * Long-running workers (Octane, queue workers) keep one repository for hours: a directory downloaded
+     * after the worker started must become visible without a restart.
+     */
+    public function test_sees_a_directory_installed_after_the_first_lookup(): void
+    {
+        $path = $this->root . '/bik.json';
+        $worker = new JsonFileBankRepository($path);
+        self::assertNull($worker->metadata());
+
+        $snapshot = $this->snapshot();
+        new JsonFileBankRepository($path)->save(
+            $snapshot->banks,
+            new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), \count($snapshot->banks)),
+        );
+
+        self::assertSame(8, $worker->metadata()?->bankCount);
+        self::assertSame('ПАО Сбербанк', $worker->find($snapshot->banks[0]->bik)?->name);
+    }
+
+    public function test_sees_a_newer_copy_written_by_another_process(): void
+    {
+        $path = $this->root . '/bik.json';
+        $snapshot = $this->snapshot();
+        $worker = new JsonFileBankRepository($path);
+        $worker->save($snapshot->banks, new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), 8));
+        self::assertSame(8, $worker->metadata()?->bankCount);
+
+        new JsonFileBankRepository($path)->save(
+            [$snapshot->banks[0]],
+            new DirectoryMetadata(new DateTimeImmutable('2026-11-30'), new DateTimeImmutable(), 1),
+        );
+
+        self::assertSame(1, $worker->metadata()?->bankCount);
+        self::assertNull($worker->find($snapshot->banks[1]->bik));
+    }
+
+    public function test_the_saved_file_is_readable_by_other_users(): void
+    {
+        $path = $this->root . '/bik.json';
+        $snapshot = $this->snapshot();
+
+        new JsonFileBankRepository($path)->save($snapshot->banks, new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), 8));
+        clearstatcache();
+
+        self::assertSame(0o644, fileperms($path) & 0o777);
+    }
+
     private function snapshot(): DirectorySnapshot
     {
         return new Ed807Parser()->parse((string) file_get_contents(__DIR__ . '/../../Fixtures/ed807/directory.xml'));

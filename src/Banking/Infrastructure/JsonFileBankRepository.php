@@ -29,7 +29,12 @@ final class JsonFileBankRepository implements BankRepository
 
     private ?DirectoryMetadata $metadata = null;
 
-    private bool $loaded = false;
+    /**
+     * Inode, size and modification time of the file the data was read from ("" when there was no file),
+     * or null before the first read. Long-running workers compare it with the disk on every call
+     * (one stat(), microseconds) and re-read the file after it was installed or replaced.
+     */
+    private ?string $fingerprint = null;
 
     public function __construct(
         private readonly string $path,
@@ -73,16 +78,25 @@ final class JsonFileBankRepository implements BankRepository
 
         $this->banks = $rows;
         $this->metadata = $metadata;
-        $this->loaded = true;
+        $this->fingerprint = $this->currentFingerprint();
     }
 
     private function load(): void
     {
-        if ($this->loaded) {
+        $fingerprint = $this->currentFingerprint();
+
+        if ($fingerprint === $this->fingerprint) {
             return;
         }
 
-        $this->loaded = true;
+        $this->fingerprint = $fingerprint;
+        $this->banks = null;
+        $this->metadata = null;
+
+        if ($fingerprint === '') {
+            return;
+        }
+
         $data = $this->decode();
 
         if ($data === null || ($data['format'] ?? null) !== self::FORMAT_VERSION || !\is_array($data['banks'] ?? null)) {
@@ -152,12 +166,22 @@ final class JsonFileBankRepository implements BankRepository
 
         $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
-        if (@file_put_contents($temporary, $json) === false || !@rename($temporary, $this->path)) {
+        // tempnam() creates the file with 0600: open it to other users (cron and PHP-FPM often run as
+        // different users) before it replaces the old copy, so readers never see an unreadable file.
+        $written = @file_put_contents($temporary, $json) !== false && @chmod($temporary, 0o644);
+
+        if (!$written || !@rename($temporary, $this->path)) {
             @unlink($temporary);
 
             throw DirectoryUpdateFailed::storage(\sprintf('cannot write "%s"', $this->path));
         }
+    }
 
-        @chmod($this->path, 0o644);
+    private function currentFingerprint(): string
+    {
+        clearstatcache(true, $this->path);
+        $stat = @stat($this->path);
+
+        return $stat === false ? '' : \sprintf('%d:%d:%d', $stat['ino'], $stat['size'], $stat['mtime']);
     }
 }
