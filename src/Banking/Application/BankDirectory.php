@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Voyanara\Rekvizit\Banking\Application;
 
 use DateTimeImmutable;
+use InvalidArgumentException;
 use Voyanara\Rekvizit\Banking\Application\Exception\BankDirectoryNotInstalled;
 use Voyanara\Rekvizit\Banking\Application\Exception\BankNotFound;
 use Voyanara\Rekvizit\Banking\Domain\Bank;
+use Voyanara\Rekvizit\Banking\Domain\BankNameQuery;
 use Voyanara\Rekvizit\Banking\Domain\BankRepository;
 use Voyanara\Rekvizit\Banking\Domain\Bik;
 use Voyanara\Rekvizit\Banking\Domain\DirectoryMetadata;
@@ -63,6 +65,43 @@ final readonly class BankDirectory
     public function isActive(Bik|string $bik): bool
     {
         return $this->find($bik)?->isActive() ?? false;
+    }
+
+    /**
+     * Banks whose name or English name contains every word of the query ("сбер", "тбанк", "альфа екатеринбург"),
+     * best matches first: names that start with the query, then names where every word of the query starts a word,
+     * head offices before their branches. Banks that cannot work (deleted, licence revoked) are skipped unless
+     * $includeInactive is true.
+     *
+     * @return list<Bank>
+     *
+     * @throws BankDirectoryNotInstalled
+     * @throws InvalidArgumentException when the query is empty or the limit is below 1
+     */
+    public function search(string $query, int $limit = 20, bool $includeInactive = false): array
+    {
+        if ($limit < 1) {
+            throw new InvalidArgumentException(\sprintf('The search limit must be at least 1, %d given.', $limit));
+        }
+
+        $nameQuery = BankNameQuery::fromString($query);
+        $this->assertInstalled();
+
+        $found = [];
+
+        foreach ($this->repository->search($nameQuery) as $bank) {
+            if (!$includeInactive && !$bank->isActive()) {
+                continue;
+            }
+
+            $found[] = $bank;
+
+            if (\count($found) === $limit) {
+                break;
+            }
+        }
+
+        return $found;
     }
 
     public function isInstalled(): bool

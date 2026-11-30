@@ -6,6 +6,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Search banks by name: `BankDirectory::search('сбербанк')` (`Banks::search()` in Laravel). Every word of the query
+  must be in the name or the English name; case, "ё", quotes and punctuation are ignored. Best matches first, head
+  offices before branches, inactive banks skipped unless `includeInactive: true`.
+- `vendor/bin/rekvizit search <name>` and `php artisan rekvizit:search` (`--limit=`, `--all`).
+- Self-employed status check with the FNS service: `Rekvizit::selfEmployed()->check($inn, $date)`, the Laravel
+  `SelfEmployed` facade, `vendor/bin/rekvizit self-employed <inn>` and `php artisan rekvizit:self-employed`.
+  Answers are cached: "self-employed" for 6 hours, "not self-employed" for 10 minutes, in the memory of the process
+  or in any PSR-16 cache under an HMAC key with the application secret (`cacheTtl: 0` or
+  `REKVIZIT_SELF_EMPLOYED_CACHE_TTL=0` turns it off). Arguments the service would reject are rejected before the
+  request; the rate limit of 2 requests a minute (and HTTP 429) throws `RateLimitExceeded`. Without a client,
+  Guzzle is built with a 65-second timeout. Exit codes of the commands: 0 self-employed, 1 not, 2 invalid
+  arguments, 3 unknown.
+- `vendor/bin/rekvizit` accepts options as `--limit 5` as well as `--limit=5` and rejects unknown options.
+
+### Changed
+
+- `BankRepository` has a new method `search()`. Only custom implementations of this interface need to add it.
+- `psr/simple-cache` (interfaces only) is now required.
+- Without a client, the BIC directory is also downloaded with Guzzle built with a timeout (60 seconds) instead of
+  a discovered client that may wait forever.
+
+### Security
+
+- Text from the directory file and from the FNS service is printed without control characters and bidirectional
+  overrides, and is not interpreted as console markup in artisan commands.
+
 ## [0.1.3] - 2026-11-30
 
 Fixes from a security and performance review.

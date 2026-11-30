@@ -20,6 +20,9 @@ A framework-agnostic core with bridges for **Laravel** and **Symfony**.
   centres, correspondent accounts and clearing currency letters, where most implementations go wrong.
 - **BIC directory** — bank name, correspondent account, SWIFT, address, licence status and restrictions
   from the official Bank of Russia file (ED807), stored locally: no paid APIs, no request per lookup.
+  Search by BIK or by name.
+- **Self-employed status** — asks the FNS service whether a person pays the professional income tax (НПД), with a cache
+  that respects its limit of 2 requests a minute.
 - **Laravel** — validation rules, a facade, artisan commands and a daily scheduled update.
 - **Symfony** — `#[Inn]`, `#[Bik]`, `#[BankAccount]` and other constraints.
 
@@ -28,6 +31,7 @@ A framework-agnostic core with bridges for **Laravel** and **Symfony**.
 - [Installation](#installation)
 - [Validation](#validation)
 - [BIC directory](#bic-directory)
+- [Self-employed status](#self-employed-status)
 - [Laravel](#laravel)
 - [Symfony](#symfony)
 - [Where the rules and data come from](#where-the-rules-and-data-come-from)
@@ -102,6 +106,7 @@ daily. The package never goes to the network on its own.
 ```bash
 vendor/bin/rekvizit update   # download from cbr.ru (about 100 KB) and save
 vendor/bin/rekvizit status   # date and size of the installed copy
+vendor/bin/rekvizit search сбербанк   # find banks by name
 ```
 
 By default it is saved to `var/rekvizit/bik.json` in the project root; set `REKVIZIT_DIRECTORY_PATH` or pass
@@ -130,7 +135,21 @@ $banks->get('044525225');                 // throws BankNotFound instead of retu
 $banks->isActive('043207777');            // false: licence revoked
 ```
 
-**Before the first download** `find()` throws `BankDirectoryNotInstalled` with the command to run. For a UI there are
+### Search by name
+
+```php
+$banks->search('сбербанк');               // list<Bank>, best matches first
+$banks->search('альфа екатеринбург', limit: 5); // every word must be in the name
+$banks->search('тбанк', includeInactive: true);
+```
+
+Case, the letter "ё", quotes and punctuation are ignored; the English name is searched too, the address is not.
+Banks are ranked by the better of their two names: a name that starts with the query, then a name where every word
+of the query starts a word, then the rest; head offices come before their branches. Deleted banks and banks with
+a revoked licence are skipped unless `includeInactive: true`. The default limit is 20; a search over the whole
+directory takes a few milliseconds, and only the banks returned are turned into objects.
+
+**Before the first download** `find()` and `search()` throw `BankDirectoryNotInstalled` with the command to run. For a UI there are
 `isInstalled()`, `metadata()` (directory date, number of participants, download time) and `isStale(days)`, so an admin
 page can show a warning and a button that calls `Rekvizit::updater()->update()`.
 
@@ -142,6 +161,55 @@ Updating never breaks the installed copy: if the download or parsing fails, the 
 directory (older than the installed one, or with less than half of its participants) is refused; add `--force` to
 install it anyway. Long-running workers (Octane, queue workers) notice a new file automatically, no restart needed.
 
+## Self-employed status
+
+Whether a person is self-employed (pays the professional income tax, НПД) is known only to the FNS. The package
+asks its public service [npd.nalog.ru/check-status](https://npd.nalog.ru/check-status/): this is an online request,
+and the INN is sent to the FNS.
+
+```php
+use Voyanara\Rekvizit\Rekvizit;
+
+$checker = Rekvizit::selfEmployed();
+
+$checker->isSelfEmployed('500100732259');  // false
+$status = $checker->check('500100732259', '2025-06-01');
+$status->isSelfEmployed;                   // bool
+$status->message;                          // the service's own text
+```
+
+The date is a `'YYYY-MM-DD'` string or a `DateTimeInterface`: a value at midnight is a calendar date, any other moment
+is converted to Moscow time, so `new DateTimeImmutable()` means "today in Moscow" in any time zone. Without a date,
+today in Moscow is checked.
+
+```bash
+vendor/bin/rekvizit self-employed 500100732259 --date=2025-06-01
+```
+
+Exit codes of `self-employed` (and `rekvizit:self-employed` in Laravel): 0 self-employed, 1 not self-employed,
+2 invalid arguments, 3 the status is unknown (the service failed or the limit was hit).
+
+- **The limit: 2 requests a minute from one IP address.** Answers are cached: "self-employed" for 6 hours,
+  "not self-employed" for 10 minutes (the person may register right after the check). By default the cache is the
+  memory of the process; pass any PSR-16 cache with your application secret to share it:
+  `Rekvizit::selfEmployed(cache: $psr16Cache, cacheSecret: $appSecret, cacheTtl: 3600, negativeCacheTtl: 0)`.
+  `cacheTtl: 0` turns the cache off. When the limit is hit (or the service answers HTTP 429), `RateLimitExceeded`
+  is thrown: retry in a minute, for example from a queued job. Workers that ask about the same person at the same
+  moment may both miss the cache; queue the checks if the limit matters.
+- In a PSR-16 cache the INN is pseudonymised: the key is an HMAC of the INN and the date with the secret, and the INN
+  in the service's text is replaced by a placeholder. Exception messages show the INN masked (`5001******59`).
+- Arguments the service would reject are rejected before the request, so they do not use up the limit: an invalid
+  INN (`InvalidRequisite`), an organisation's INN (only a person can be self-employed), a date before 2019-01-01
+  (the regime start) or in the future. The date defaults to today in Moscow.
+- Any other failure throws `StatusCheckFailed` (`RateLimitExceeded` extends it). It means the status is unknown,
+  not "not self-employed".
+- The service asks clients to wait for an answer up to 60 seconds. Without a client, Guzzle is built with a 65-second
+  timeout (10 seconds to connect). A client you pass, `Rekvizit::selfEmployed($client)`, keeps its own settings:
+  give it a timeout, or one hung connection will block the process.
+
+There is deliberately no validation rule for it: a form must not depend on an online service with such a limit.
+Check the status where you can handle a failure, for example in a queued job.
+
 ## Laravel
 
 The service provider is discovered automatically.
@@ -149,6 +217,8 @@ The service provider is discovered automatically.
 ```bash
 php artisan rekvizit:update     # also: --from=<downloaded archive>, --force
 php artisan rekvizit:status
+php artisan rekvizit:search сбербанк          # also: --limit=, --all
+php artisan rekvizit:self-employed 500100732259 --date=2025-06-01
 ```
 
 The scheduler then refreshes the directory every day at 21:30 Moscow time, when the Bank of Russia has published
@@ -156,11 +226,14 @@ the directory for the next business day. Its status is shown in `php artisan abo
 
 ```php
 use Voyanara\Rekvizit\Laravel\Facades\Banks;
+use Voyanara\Rekvizit\Laravel\Facades\SelfEmployed;
 use Voyanara\Rekvizit\Laravel\Rules\BankAccount;
 use Voyanara\Rekvizit\Laravel\Rules\Bik;
 use Voyanara\Rekvizit\Laravel\Rules\Inn;
 
 Banks::find('044525225')?->name;        // "ПАО Сбербанк"
+Banks::search('сбер', limit: 10);       // banks by name
+SelfEmployed::isSelfEmployed('500100732259');
 
 $request->validate([
     'inn'     => ['required', Inn::legalEntity()],      // or 'inn', 'inn:legal', 'inn:individual'
@@ -188,6 +261,11 @@ php artisan vendor:publish --tag=rekvizit-lang
 `config/rekvizit.php`: `path` (default `storage/app/rekvizit/bik.json`), `source_url`, `schedule` (cron expression or
 `null`), `schedule_timezone` and `missing_directory`: what `Bik::exists()` does before the first download —
 `exception` (default) or `format` (check only the format).
+
+`self_employed` settings: `cache_ttl` (seconds, default 21600; `REKVIZIT_SELF_EMPLOYED_CACHE_TTL=0` turns the cache off),
+`negative_cache_ttl` (default 600; 0 does not cache "not self-employed"), `cache_store` (a store from
+`config/cache.php`, default store when empty), `timeout` (default 65 seconds) and `url`. Cache keys are made with
+`APP_KEY`. A `Psr\Http\Client\ClientInterface` bound in the container is used instead of the built-in client.
 
 ## Symfony
 
@@ -233,19 +311,37 @@ services:
 
 Refresh the directory with `vendor/bin/rekvizit update` from cron or Symfony Scheduler.
 
+The self-employed check as a service, with the application cache (needs `symfony/cache`):
+
+```yaml
+services:
+    rekvizit.self_employed_cache:
+        class: Symfony\Component\Cache\Psr16Cache
+        arguments: ['@cache.app']
+
+    Voyanara\Rekvizit\SelfEmployed\Application\SelfEmployedChecker:
+        factory: ['Voyanara\Rekvizit\Rekvizit', 'selfEmployed']
+        arguments:
+            $cache: '@rekvizit.self_employed_cache'
+            $cacheSecret: '%kernel.secret%'
+```
+
 ## Where the rules and data come from
 
 - BIC directory: the Bank of Russia, [cbr.ru/s/newbik](https://www.cbr.ru/s/newbik), format ED807 of
   [УФЭБС](https://www.cbr.ru/development/Formats/); code descriptions from its "Кодовые значения" document.
 - Account key: «Порядок расчета контрольного ключа в номере лицевого счета», Bank of Russia, 08.09.1997 N 515.
 - INN and KPP: FNS orders ЕД-7-14/559@ and ММВ-7-6/435@.
+- Self-employed status: the FNS API description «Проверка статуса налогоплательщика налога на профессиональный доход
+  (самозанятого)», [npd.nalog.ru/check-status](https://npd.nalog.ru/check-status/).
 - The parser is tested on real directory entries, and a weekly CI job downloads the live directory and checks
   every account in it.
 
 ## FAQ
 
 **Does it check that a company really exists?** No. Offline validation catches typos and invalid numbers; whether an
-INN belongs to a registered company is answered only by the FNS (online).
+INN belongs to a registered company is answered only by the FNS (online). The only online check in the package is the
+self-employed status, and it runs only when you call it.
 
 **Why is the directory not bundled with the package?** It changes every business day; a bundled copy would be stale
 between releases.
@@ -253,11 +349,6 @@ between releases.
 **How fast is a lookup?** The first lookup in a process (or a PHP-FPM request) reads the JSON file: about 10–15 ms
 and 5 MB of memory. Further lookups in the same process take microseconds. Validation of INN, KPP, accounts and other
 requisites does not touch the directory at all.
-
-## Roadmap
-
-- Search banks by name.
-- Self-employed status check (FNS, online).
 
 ## Contributing and security
 

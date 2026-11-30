@@ -9,6 +9,7 @@ use JsonException;
 use Override;
 use Voyanara\Rekvizit\Banking\Application\Exception\DirectoryUpdateFailed;
 use Voyanara\Rekvizit\Banking\Domain\Bank;
+use Voyanara\Rekvizit\Banking\Domain\BankNameQuery;
 use Voyanara\Rekvizit\Banking\Domain\BankRepository;
 use Voyanara\Rekvizit\Banking\Domain\Bik;
 use Voyanara\Rekvizit\Banking\Domain\DirectoryMetadata;
@@ -28,6 +29,14 @@ final class JsonFileBankRepository implements BankRepository
     private ?array $banks = null;
 
     private ?DirectoryMetadata $metadata = null;
+
+    /**
+     * Normalized name and English name and the head office flag of every participant by BIK, built on
+     * the first search and dropped together with the data when the file changes.
+     *
+     * @var array<array-key, array{string, string, bool}>|null
+     */
+    private ?array $names = null;
 
     /**
      * Inode, size and modification time of the file the data was read from ("" when there was no file),
@@ -50,6 +59,34 @@ final class JsonFileBankRepository implements BankRepository
         $row = $this->banks[$bik->value] ?? null;
 
         return \is_array($row) ? BankNormalizer::denormalize($row) : null;
+    }
+
+    /**
+     * @phpstan-impure
+     */
+    #[Override]
+    public function search(BankNameQuery $query): iterable
+    {
+        $this->load();
+        $ranked = [];
+
+        // Ranking uses only the index; a bank is turned into an object when the caller takes it.
+        foreach ($this->names() as $bik => [$name, $english, $isHeadOffice]) {
+            if ($query->matches($name . ' ' . $english)) {
+                $ranked[] = [$query->rank($name, $english, $isHeadOffice, (string) $bik), $bik];
+            }
+        }
+
+        usort($ranked, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
+
+        foreach ($ranked as [, $bik]) {
+            $row = $this->banks[$bik] ?? null;
+            $bank = \is_array($row) ? BankNormalizer::denormalize($row) : null;
+
+            if ($bank instanceof Bank) {
+                yield $bank;
+            }
+        }
     }
 
     /**
@@ -83,6 +120,7 @@ final class JsonFileBankRepository implements BankRepository
         ]);
 
         $this->banks = $rows;
+        $this->names = null;
         $this->metadata = $metadata;
         $this->fingerprint = $this->currentFingerprint();
     }
@@ -97,6 +135,7 @@ final class JsonFileBankRepository implements BankRepository
 
         $this->fingerprint = $fingerprint;
         $this->banks = null;
+        $this->names = null;
         $this->metadata = null;
 
         if ($fingerprint === '') {
@@ -111,6 +150,32 @@ final class JsonFileBankRepository implements BankRepository
 
         $this->metadata = $this->metadataFrom($data['metadata'] ?? null);
         $this->banks = $this->metadata instanceof DirectoryMetadata ? $data['banks'] : null;
+    }
+
+    /**
+     * @return array<array-key, array{string, string, bool}>
+     */
+    private function names(): array
+    {
+        if ($this->names !== null) {
+            return $this->names;
+        }
+
+        $this->names = [];
+
+        foreach ($this->banks ?? [] as $bik => $row) {
+            if (!\is_array($row)) {
+                continue;
+            }
+
+            $this->names[$bik] = [
+                BankNameQuery::normalize(\is_string($row['name'] ?? null) ? $row['name'] : ''),
+                BankNameQuery::normalize(\is_string($row['englishName'] ?? null) ? $row['englishName'] : ''),
+                ($row['parentBik'] ?? null) === null,
+            ];
+        }
+
+        return $this->names;
     }
 
     /**

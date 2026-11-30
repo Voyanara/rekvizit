@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Voyanara\Rekvizit\Tests\Unit\Banking;
 
 use DateTimeImmutable;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Voyanara\Rekvizit\Banking\Application\BankDirectory;
 use Voyanara\Rekvizit\Banking\Application\Exception\BankDirectoryNotInstalled;
 use Voyanara\Rekvizit\Banking\Application\Exception\BankNotFound;
 use Voyanara\Rekvizit\Banking\Domain\Address;
 use Voyanara\Rekvizit\Banking\Domain\Bank;
+use Voyanara\Rekvizit\Banking\Domain\BankNameQuery;
+use Voyanara\Rekvizit\Banking\Domain\BankRepository;
 use Voyanara\Rekvizit\Banking\Domain\Bik;
 use Voyanara\Rekvizit\Banking\Domain\DirectoryMetadata;
 use Voyanara\Rekvizit\Banking\Domain\Restriction;
@@ -78,6 +81,158 @@ final class BankDirectoryTest extends TestCase
         self::assertFalse($directory->isStale(7, new DateTimeImmutable('2026-12-01')));
         self::assertTrue($directory->isStale(7, new DateTimeImmutable('2026-12-30')));
         self::assertTrue($directory->isStale(0), 'null means now; the fixture date is in the past');
+    }
+
+    public function test_search_needs_the_directory(): void
+    {
+        $this->expectException(BankDirectoryNotInstalled::class);
+
+        new BankDirectory(new InMemoryBankRepository())->search('сбер');
+    }
+
+    public function test_searches_banks_by_name_best_matches_first(): void
+    {
+        $directory = $this->searchable();
+
+        $found = $directory->search('сбербанк');
+
+        self::assertSame(
+            ['044525999', '044525225', '040407627', '044525227'],
+            array_map(static fn(Bank $bank): string => $bank->bik->value, $found),
+            'name starts with the query, then the head office, then branches by name',
+        );
+    }
+
+    public function test_search_finds_english_names_and_several_words(): void
+    {
+        $directory = $this->searchable();
+
+        self::assertSame(['044525225'], $this->biks($directory->search('sberbank of')));
+        self::assertSame(['044525227'], $this->biks($directory->search('москов сбер')));
+        self::assertSame([], $directory->search('альфа'));
+    }
+
+    public function test_search_skips_inactive_banks_unless_asked(): void
+    {
+        $directory = $this->searchable();
+
+        self::assertSame([], $directory->search('тайдон'));
+        self::assertSame(['043207777'], $this->biks($directory->search('тайдон', includeInactive: true)));
+    }
+
+    public function test_search_stops_reading_banks_once_the_limit_is_reached(): void
+    {
+        $memory = new InMemoryBankRepository();
+        $memory->save($this->searchableBanks(), new DirectoryMetadata(new DateTimeImmutable('2026-11-29'), new DateTimeImmutable('2026-11-30'), 5));
+        $repository = new class ($memory) implements BankRepository {
+            public int $read = 0;
+
+            public function __construct(
+                private readonly BankRepository $inner,
+            ) {}
+
+            public function find(Bik $bik): ?Bank
+            {
+                return $this->inner->find($bik);
+            }
+
+            public function search(BankNameQuery $query): iterable
+            {
+                foreach ($this->inner->search($query) as $bank) {
+                    $this->read++;
+
+                    yield $bank;
+                }
+            }
+
+            public function metadata(): ?DirectoryMetadata
+            {
+                return $this->inner->metadata();
+            }
+
+            public function save(array $banks, DirectoryMetadata $metadata): void
+            {
+                $this->inner->save($banks, $metadata);
+            }
+        };
+
+        new BankDirectory($repository)->search('сбербанк', limit: 1);
+
+        self::assertSame(1, $repository->read);
+    }
+
+    public function test_search_returns_at_most_the_limit(): void
+    {
+        self::assertSame(['044525999', '044525225'], $this->biks($this->searchable()->search('сбербанк', limit: 2)));
+    }
+
+    public function test_search_rejects_a_limit_below_one(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->searchable()->search('сбербанк', limit: 0);
+    }
+
+    public function test_search_rejects_an_empty_query(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->searchable()->search(' « » ');
+    }
+
+    /**
+     * @param list<Bank> $banks
+     *
+     * @return list<string>
+     */
+    private function biks(array $banks): array
+    {
+        return array_map(static fn(Bank $bank): string => $bank->bik->value, $banks);
+    }
+
+    private function searchable(): BankDirectory
+    {
+        $repository = new InMemoryBankRepository();
+        $repository->save($this->searchableBanks(), new DirectoryMetadata(new DateTimeImmutable('2026-11-29'), new DateTimeImmutable('2026-11-30'), 5));
+
+        return new BankDirectory($repository);
+    }
+
+    /**
+     * @return list<Bank>
+     */
+    private function searchableBanks(): array
+    {
+        return [
+            $this->named('044525227', 'Московский банк ПАО Сбербанк', parent: '044525225'),
+            $this->named('040407627', 'Красноярское отделение N 8646 ПАО Сбербанк', parent: '044525225'),
+            $this->named('044525225', 'ПАО Сбербанк', english: 'SBERBANK OF RUSSIA'),
+            $this->named('044525999', 'Сбербанк Тестовый'),
+            $this->named('043207777', 'ООО НКО "Тайдон"', restrictions: [new Restriction('LWRS', null)]),
+        ];
+    }
+
+    /**
+     * @param list<Restriction> $restrictions
+     */
+    private function named(string $bik, string $name, ?string $english = null, ?string $parent = null, array $restrictions = []): Bank
+    {
+        return new Bank(
+            bik: Bik::fromString($bik),
+            name: $name,
+            englishName: $english,
+            typeCode: $parent === null ? '20' : '30',
+            statusCode: 'PSAC',
+            registrationNumber: null,
+            address: new Address(null, null, null, null, null),
+            regionCode: null,
+            parentBik: $parent === null ? null : Bik::fromString($parent),
+            includedAt: null,
+            excludedAt: null,
+            accounts: [],
+            restrictions: $restrictions,
+            swiftCodes: [],
+        );
     }
 
     private function directory(): BankDirectory

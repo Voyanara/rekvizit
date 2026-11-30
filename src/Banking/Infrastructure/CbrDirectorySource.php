@@ -6,7 +6,6 @@ namespace Voyanara\Rekvizit\Banking\Infrastructure;
 
 use Http\Discovery\Exception\NotFoundException;
 use Http\Discovery\Psr17FactoryDiscovery;
-use Http\Discovery\Psr18ClientDiscovery;
 use Override;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
@@ -14,6 +13,7 @@ use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Voyanara\Rekvizit\Banking\Application\Exception\DirectoryUpdateFailed;
 use Voyanara\Rekvizit\Banking\Application\Port\DirectorySource;
+use Voyanara\Rekvizit\Shared\Infrastructure\DefaultHttpClient;
 
 /**
  * Downloads the current directory from the Bank of Russia website with any PSR-18 client.
@@ -26,6 +26,9 @@ final readonly class CbrDirectorySource implements DirectorySource
     private const string USER_AGENT = 'voyanara/rekvizit (+https://github.com/Voyanara/rekvizit)';
     private const int MAX_REDIRECTS = 5;
     private const int CHUNK_BYTES = 1_048_576;
+
+    /** Seconds for one request when no client is given; the archive is about 100 KB. */
+    private const int TIMEOUT = 60;
 
     public function __construct(
         private ?ClientInterface $client = null,
@@ -119,7 +122,7 @@ final readonly class CbrDirectorySource implements DirectorySource
     {
         try {
             return [
-                $this->client ?? Psr18ClientDiscovery::find(),
+                $this->client ?? DefaultHttpClient::create(self::TIMEOUT),
                 $this->requests ?? Psr17FactoryDiscovery::findRequestFactory(),
             ];
         } catch (NotFoundException $exception) {

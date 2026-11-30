@@ -7,12 +7,19 @@ namespace Voyanara\Rekvizit;
 use Composer\InstalledVersions;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\StreamFactoryInterface;
+use Psr\SimpleCache\CacheInterface;
 use Voyanara\Rekvizit\Banking\Application\BankDirectory;
 use Voyanara\Rekvizit\Banking\Application\DirectoryUpdater;
 use Voyanara\Rekvizit\Banking\Application\Port\DirectorySource;
 use Voyanara\Rekvizit\Banking\Infrastructure\CbrDirectorySource;
 use Voyanara\Rekvizit\Banking\Infrastructure\Ed807Parser;
 use Voyanara\Rekvizit\Banking\Infrastructure\JsonFileBankRepository;
+use Voyanara\Rekvizit\SelfEmployed\Application\SelfEmployedChecker;
+use Voyanara\Rekvizit\SelfEmployed\Infrastructure\CachedStatusSource;
+use Voyanara\Rekvizit\SelfEmployed\Infrastructure\FnsStatusSource;
+use Voyanara\Rekvizit\SelfEmployed\Infrastructure\InMemoryStatusCache;
+use Voyanara\Rekvizit\SelfEmployed\Infrastructure\Psr16StatusCache;
 
 /**
  * Entry point for plain PHP projects: builds the bank directory and its updater.
@@ -21,10 +28,21 @@ use Voyanara\Rekvizit\Banking\Infrastructure\JsonFileBankRepository;
  *     $banks->find('044525225')?->name;   // "ПАО Сбербанк"
  *
  *     Rekvizit::updater()->update();        // or: vendor/bin/rekvizit update
+ *
+ *     Rekvizit::selfEmployed()->isSelfEmployed('500100732259');
  */
 final class Rekvizit
 {
     public const string PATH_VARIABLE = 'REKVIZIT_DIRECTORY_PATH';
+
+    /** Six hours: a "self-employed" answer rarely changes within a day. */
+    public const int SELF_EMPLOYED_CACHE_TTL = 21_600;
+
+    /** Ten minutes: a person may register in "Мой налог" right after a "no". */
+    public const int SELF_EMPLOYED_NEGATIVE_CACHE_TTL = 600;
+
+    /** Answers kept in memory when no PSR-16 cache is given, shared by every checker of the process. */
+    private static ?InMemoryStatusCache $answers = null;
 
     /**
      * @param string|null $path where the directory is stored; see defaultPath()
@@ -48,6 +66,47 @@ final class Rekvizit
             new Ed807Parser(),
             new JsonFileBankRepository($path ?? self::defaultPath()),
         );
+    }
+
+    /**
+     * Checks the self-employed status with the FNS service (2 requests a minute from one IP address).
+     *
+     * Answers are cached: "self-employed" for $cacheTtl seconds, "not self-employed" for $negativeCacheTtl
+     * seconds (0 does not cache it). The cache is the given PSR-16 cache, with keys made from $cacheSecret
+     * (pass the application secret), or the memory of the current process. A $cacheTtl of 0 turns the cache off.
+     * Without a client, Guzzle is built with a 65-second timeout.
+     */
+    public static function selfEmployed(
+        ?ClientInterface $client = null,
+        ?RequestFactoryInterface $requests = null,
+        ?StreamFactoryInterface $streams = null,
+        ?CacheInterface $cache = null,
+        int $cacheTtl = self::SELF_EMPLOYED_CACHE_TTL,
+        int $negativeCacheTtl = self::SELF_EMPLOYED_NEGATIVE_CACHE_TTL,
+        string $cacheSecret = '',
+        string $url = FnsStatusSource::URL,
+    ): SelfEmployedChecker {
+        $source = new FnsStatusSource($client, $requests, $streams, $url);
+
+        if ($cacheTtl < 1) {
+            return new SelfEmployedChecker($source);
+        }
+
+        $store = $cache instanceof CacheInterface
+            ? new Psr16StatusCache($cache, $cacheSecret)
+            : self::$answers ??= new InMemoryStatusCache();
+
+        return new SelfEmployedChecker(new CachedStatusSource($source, $store, $cacheTtl, max(0, $negativeCacheTtl)));
+    }
+
+    /**
+     * Forgets the self-employed answers kept in memory.
+     *
+     * @internal for tests
+     */
+    public static function forgetSelfEmployedAnswers(): void
+    {
+        self::$answers = null;
     }
 
     /**

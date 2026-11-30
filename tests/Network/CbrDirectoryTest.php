@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Voyanara\Rekvizit\Tests\Network;
 
+use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use Voyanara\Rekvizit\Banking\Application\BankDirectory;
 use Voyanara\Rekvizit\Banking\Domain\Bik;
+use Voyanara\Rekvizit\Banking\Domain\DirectoryMetadata;
 use Voyanara\Rekvizit\Banking\Infrastructure\CbrDirectorySource;
 use Voyanara\Rekvizit\Banking\Infrastructure\Ed807Parser;
+use Voyanara\Rekvizit\Banking\Infrastructure\InMemoryBankRepository;
 
 /**
  * Downloads the real directory from cbr.ru. Not part of the default run: composer test:network.
@@ -46,5 +50,13 @@ final class CbrDirectoryTest extends TestCase
                 );
             }
         }
+
+        $repository = new InMemoryBankRepository();
+        $repository->save($snapshot->banks, new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), \count($snapshot->banks)));
+        $directory = new BankDirectory($repository);
+
+        self::assertSame('044525225', $directory->search('сбербанк')[0]->bik->value ?? null, 'the head office comes first');
+        self::assertSame('044525225', $directory->search('sberbank')[0]->bik->value ?? null);
+        self::assertNotSame([], $directory->search('альфа екатеринбург'), 'the README example finds a branch');
     }
 }

@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Voyanara\Rekvizit\Banking\Domain\BankNameQuery;
 use Voyanara\Rekvizit\Banking\Domain\Bik;
 use Voyanara\Rekvizit\Banking\Domain\DirectoryMetadata;
 use Voyanara\Rekvizit\Banking\Domain\DirectorySnapshot;
@@ -146,6 +147,55 @@ final class JsonFileBankRepositoryTest extends TestCase
         clearstatcache();
 
         self::assertSame(0o644, fileperms($path) & 0o777);
+    }
+
+    public function test_searches_names_and_english_names(): void
+    {
+        $path = $this->root . '/bik.json';
+        $snapshot = $this->snapshot();
+        new JsonFileBankRepository($path)->save($snapshot->banks, new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), 8));
+        $repository = new JsonFileBankRepository($path);
+
+        self::assertSame(['049205677', '044525261'], $this->biks($repository, 'асв'), 'best first: by name, both are head offices');
+        self::assertEquals([$snapshot->banks[0]], iterator_to_array($repository->search(BankNameQuery::fromString('SBERBANK')), false));
+        self::assertSame([], $this->biks($repository, 'нет такого банка'));
+        self::assertSame(['045354816'], $this->biks($repository, 'россельхозбанк'), 'a branch is found too');
+    }
+
+    public function test_search_in_a_missing_directory_finds_nothing(): void
+    {
+        self::assertSame([], $this->biks(new JsonFileBankRepository($this->root . '/bik.json'), 'банк'));
+    }
+
+    public function test_search_sees_a_newer_copy_written_by_another_process(): void
+    {
+        $path = $this->root . '/bik.json';
+        $snapshot = $this->snapshot();
+        $worker = new JsonFileBankRepository($path);
+        $worker->save($snapshot->banks, new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), 8));
+        self::assertCount(2, $this->biks($worker, 'асв'));
+
+        new JsonFileBankRepository($path)->save(
+            [$snapshot->banks[0]],
+            new DirectoryMetadata(new DateTimeImmutable('2026-11-30'), new DateTimeImmutable(), 1),
+        );
+
+        self::assertSame([], $this->biks($worker, 'асв'));
+        self::assertCount(1, $this->biks($worker, 'сбербанк'));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function biks(JsonFileBankRepository $repository, string $query): array
+    {
+        $biks = [];
+
+        foreach ($repository->search(BankNameQuery::fromString($query)) as $bank) {
+            $biks[] = $bank->bik->value;
+        }
+
+        return $biks;
     }
 
     private function snapshot(): DirectorySnapshot

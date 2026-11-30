@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Voyanara\Rekvizit\Laravel;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Translation\Translator;
@@ -15,12 +16,15 @@ use Illuminate\Translation\PotentiallyTranslatedString;
 use Illuminate\Validation\Factory;
 use Illuminate\Validation\Validator;
 use Override;
+use Psr\Http\Client\ClientInterface;
 use Voyanara\Rekvizit\Banking\Application\BankDirectory;
 use Voyanara\Rekvizit\Banking\Application\DirectoryUpdater;
 use Voyanara\Rekvizit\Banking\Domain\BankRepository;
 use Voyanara\Rekvizit\Banking\Infrastructure\CbrDirectorySource;
 use Voyanara\Rekvizit\Banking\Infrastructure\Ed807Parser;
 use Voyanara\Rekvizit\Banking\Infrastructure\JsonFileBankRepository;
+use Voyanara\Rekvizit\Laravel\Console\SearchCommand;
+use Voyanara\Rekvizit\Laravel\Console\SelfEmployedCommand;
 use Voyanara\Rekvizit\Laravel\Console\StatusCommand;
 use Voyanara\Rekvizit\Laravel\Console\UpdateCommand;
 use Voyanara\Rekvizit\Laravel\Rules\BankAccount;
@@ -31,6 +35,11 @@ use Voyanara\Rekvizit\Laravel\Rules\Ogrn;
 use Voyanara\Rekvizit\Laravel\Rules\Ogrnip;
 use Voyanara\Rekvizit\Laravel\Rules\RequisiteRule;
 use Voyanara\Rekvizit\Laravel\Rules\Snils;
+use Voyanara\Rekvizit\SelfEmployed\Application\Port\StatusSource;
+use Voyanara\Rekvizit\SelfEmployed\Application\SelfEmployedChecker;
+use Voyanara\Rekvizit\SelfEmployed\Infrastructure\CachedStatusSource;
+use Voyanara\Rekvizit\SelfEmployed\Infrastructure\FnsStatusSource;
+use Voyanara\Rekvizit\SelfEmployed\Infrastructure\Psr16StatusCache;
 
 final class RekvizitServiceProvider extends ServiceProvider
 {
@@ -63,6 +72,42 @@ final class RekvizitServiceProvider extends ServiceProvider
                 $app->make(BankRepository::class),
             ),
         );
+
+        $this->registerSelfEmployed();
+    }
+
+    /**
+     * The FNS client is a binding of its own (StatusSource), so applications and tests can replace it.
+     * A PSR-18 client bound in the container is used as is; otherwise Guzzle is built with the configured timeout.
+     */
+    private function registerSelfEmployed(): void
+    {
+        $this->app->singleton(
+            StatusSource::class,
+            static fn(Container $app): StatusSource => new FnsStatusSource(
+                client: $app->bound(ClientInterface::class) ? $app->make(ClientInterface::class) : null,
+                url: self::string($app, 'rekvizit.self_employed.url'),
+                timeout: max(1, self::int($app, 'rekvizit.self_employed.timeout', 65)),
+            ),
+        );
+
+        $this->app->singleton(SelfEmployedChecker::class, static function (Container $app): SelfEmployedChecker {
+            $source = $app->make(StatusSource::class);
+            $ttl = self::int($app, 'rekvizit.self_employed.cache_ttl', 0);
+
+            if ($ttl < 1) {
+                return new SelfEmployedChecker($source);
+            }
+
+            $store = self::string($app, 'rekvizit.self_employed.cache_store');
+            $cache = new Psr16StatusCache(
+                $app->make(CacheFactory::class)->store($store === '' ? null : $store),
+                self::string($app, 'app.key'),
+            );
+            $negativeTtl = max(0, self::int($app, 'rekvizit.self_employed.negative_cache_ttl', 0));
+
+            return new SelfEmployedChecker(new CachedStatusSource($source, $cache, $ttl, $negativeTtl));
+        });
     }
 
     public function boot(): void
@@ -77,7 +122,7 @@ final class RekvizitServiceProvider extends ServiceProvider
 
         $this->publishes([self::CONFIG => $this->app->configPath('rekvizit.php')], 'rekvizit-config');
         $this->publishes([self::LANG => $this->app->langPath('vendor/rekvizit')], 'rekvizit-lang');
-        $this->commands([UpdateCommand::class, StatusCommand::class]);
+        $this->commands([UpdateCommand::class, StatusCommand::class, SearchCommand::class, SelfEmployedCommand::class]);
 
         AboutCommand::add('Rekvizit', fn(): array => $this->about());
     }
@@ -179,6 +224,16 @@ final class RekvizitServiceProvider extends ServiceProvider
         $first = $parameters[0] ?? null;
 
         return \is_string($first) && $first !== '' ? $first : null;
+    }
+
+    /**
+     * Environment values arrive as strings: "600" is read as 600, anything that is not a number as the default.
+     */
+    private static function int(Container $app, string $key, int $default): int
+    {
+        $value = $app->make(Repository::class)->get($key);
+
+        return is_numeric($value) ? (int) $value : $default;
     }
 
     private static function string(Container $app, string $key): string
