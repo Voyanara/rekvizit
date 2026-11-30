@@ -1,0 +1,27 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Voyanara\Rekvizit\Console\Console;
+
+$autoload = $_composer_autoload_path ?? null;
+
+if (!is_string($autoload)) {
+    foreach ([__DIR__ . '/../../../autoload.php', __DIR__ . '/../vendor/autoload.php'] as $candidate) {
+        if (is_file($candidate)) {
+            $autoload = $candidate;
+            break;
+        }
+    }
+}
+
+if (!is_string($autoload)) {
+    fwrite(STDERR, "Cannot find the Composer autoloader. Run \"composer install\" first.\n");
+    exit(1);
+}
+
+require $autoload;
+
+/** @var list<string> $argv */
+exit(new Console()->run($argv, STDOUT));
