@@ -1,23 +1,22 @@
 # Rekvizit
 
 [![CI](https://github.com/Voyanara/rekvizit/actions/workflows/ci.yml/badge.svg)](https://github.com/Voyanara/rekvizit/actions/workflows/ci.yml)
-[![Latest Version](https://img.shields.io/packagist/v/voyanara/rekvizit?include_prereleases)](https://packagist.org/packages/voyanara/rekvizit)
+[![Latest Version](https://img.shields.io/packagist/v/voyanara/rekvizit)](https://packagist.org/packages/voyanara/rekvizit)
 [![PHP](https://img.shields.io/packagist/dependency-v/voyanara/rekvizit/php)](https://packagist.org/packages/voyanara/rekvizit)
 [![License](https://img.shields.io/packagist/l/voyanara/rekvizit)](LICENSE)
 
 Russian requisites for PHP 8.4+: validation of INN, KPP, OGRN, OGRNIP, SNILS, BIK and bank accounts,
-and an offline Bank of Russia BIC directory. Framework-agnostic core with Laravel and Symfony bridges.
-
-> **Status: preview (`0.1.0-alpha`).** Validation is ready; the BIC directory, Laravel and Symfony
-> bridges are in progress. The API may change before `0.1.0`.
+and an offline Bank of Russia BIC directory. Framework-agnostic core; Laravel and Symfony bridges are coming next.
 
 ## Installation
 
 ```bash
-composer require voyanara/rekvizit:@alpha
+composer require voyanara/rekvizit
 ```
 
-## Usage
+Downloading the BIC directory needs the `zip` extension and any PSR-18 HTTP client (for example `guzzlehttp/guzzle`).
+
+## Validation
 
 ```php
 use Voyanara\Rekvizit\Banking\Domain\AccountNumber;
@@ -33,12 +32,39 @@ AccountNumber::isValidFor('40702810938000000001', '044525225'); // true: the acc
 try {
     Inn::fromString('7707083894');
 } catch (InvalidRequisite $e) {
-    $e->reason;      // InvalidReason::Checksum
+    $e->reason;       // InvalidReason::Checksum
     $e->getMessage(); // Invalid INN "7707083894": the control digits do not match.
 }
 ```
 
-Full documentation in English and Russian comes with `0.1.0`.
+## BIC directory
+
+The directory is not shipped with the package. Download it once and refresh it daily (for example from cron):
+
+```bash
+vendor/bin/rekvizit update   # downloads from cbr.ru
+vendor/bin/rekvizit status   # date and size of the installed copy
+```
+
+```php
+use Voyanara\Rekvizit\Rekvizit;
+
+$banks = Rekvizit::banks();
+
+$bank = $banks->find('044525225');
+$bank->name;                                   // "ПАО Сбербанк"
+$bank->correspondentAccount()?->number->value; // "30101810400000000225"
+$bank->swift();                                // "SABRRUMM"
+(string) $bank->address;                       // "117312, г. Москва, улица Вавилова, дом 19"
+$banks->isActive('044525225');                 // false for a revoked licence or a deleted participant
+```
+
+The package never goes to the network on its own. Until the directory is downloaded, `find()` throws
+`BankDirectoryNotInstalled` with the command to run, and `isInstalled()` / `isStale()` let a UI show a warning.
+On a server without internet access, download the archive elsewhere and import it:
+`vendor/bin/rekvizit update --from=20261130ED01OSBR.zip`.
+
+Full documentation in English and Russian comes with the framework bridges.
 
 ## License
 

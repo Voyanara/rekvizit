@@ -6,6 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-30
+
+The framework-agnostic core is complete: requisite validation and the offline Bank of Russia BIC directory.
+
+### Added
+
+- `DirectoryUpdater` and `CbrDirectorySource`: download the directory from cbr.ru with any PSR-18 client
+  (discovered automatically), following redirects and detecting a protection page instead of the archive.
+- `LocalFileDirectorySource`: import a downloaded archive or XML file on servers without internet access.
+- `Rekvizit` entry point: `Rekvizit::banks()`, `Rekvizit::updater()`, `Rekvizit::defaultPath()`
+  (`REKVIZIT_DIRECTORY_PATH` or `var/rekvizit/bik.json` in the project root).
+- `vendor/bin/rekvizit update [--path=] [--from=]` and `vendor/bin/rekvizit status`.
+- Weekly CI check against the real cbr.ru directory.
+
 ## [0.1.0-alpha.2] - 2026-11-30
 
 ### Added
@@ -30,6 +44,7 @@ First preview. The API may still change before 0.1.0.
 - Domain model of the Bank of Russia BIC directory: `Bank`, `BankAccount`, `Address`,
   `Restriction` and enums with the official code descriptions.
 
-[Unreleased]: https://github.com/Voyanara/rekvizit/compare/0.1.0-alpha.2...HEAD
+[Unreleased]: https://github.com/Voyanara/rekvizit/compare/0.1.0...HEAD
+[0.1.0]: https://github.com/Voyanara/rekvizit/compare/0.1.0-alpha.2...0.1.0
 [0.1.0-alpha.2]: https://github.com/Voyanara/rekvizit/compare/0.1.0-alpha.1...0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/Voyanara/rekvizit/releases/tag/0.1.0-alpha.1
