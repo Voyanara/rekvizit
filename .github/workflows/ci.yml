@@ -26,7 +26,7 @@ jobs:
           extensions: xmlreader, zip
           coverage: none
 
-      - uses: ramsey/composer-install@v3
+      - uses: ramsey/composer-install@v4
 
       - name: Code style
         run: composer cs
@@ -63,7 +63,7 @@ jobs:
       - name: Pin Laravel version
         run: composer require --dev "orchestra/testbench:${{ matrix.testbench }}" --no-update --no-interaction
 
-      - uses: ramsey/composer-install@v3
+      - uses: ramsey/composer-install@v4
         with:
           dependency-versions: ${{ matrix.dependencies }}
 
@@ -82,7 +82,7 @@ jobs:
           extensions: xmlreader, zip
           coverage: pcov
 
-      - uses: ramsey/composer-install@v3
+      - uses: ramsey/composer-install@v4
 
       - name: Tests with coverage
         run: vendor/bin/phpunit --coverage-text --coverage-clover=build/clover.xml
