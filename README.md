@@ -221,8 +221,23 @@ php artisan rekvizit:search сбербанк          # also: --limit=, --all
 php artisan rekvizit:self-employed 500100732259 --date=2025-06-01
 ```
 
-The scheduler then refreshes the directory every day at 21:30 Moscow time, when the Bank of Russia has published
-the directory for the next business day. Its status is shown in `php artisan about`.
+Its status is shown in `php artisan about`.
+
+### Scheduled update
+
+The package adds `rekvizit:update` to the Laravel scheduler: every day at 21:30 Moscow time, when the Bank of Russia
+has published the directory for the next business day. It runs only if the application's scheduler runs
+(`* * * * * php artisan schedule:run` in cron, or `php artisan schedule:work`); check it with
+`php artisan schedule:list`.
+
+```dotenv
+# .env
+REKVIZIT_SCHEDULE="0 */6 * * *"   # another time: any cron expression
+REKVIZIT_SCHEDULE=null            # off: update with php artisan rekvizit:update yourself
+```
+
+Without the scheduled update the directory gets stale within days, and `Bik::active()` stops noticing revoked
+licences.
 
 ```php
 use Voyanara\Rekvizit\Laravel\Facades\Banks;
@@ -258,14 +273,31 @@ php artisan vendor:publish --tag=rekvizit-config
 php artisan vendor:publish --tag=rekvizit-lang
 ```
 
-`config/rekvizit.php`: `path` (default `storage/app/rekvizit/bik.json`), `source_url`, `schedule` (cron expression or
-`null`), `schedule_timezone` and `missing_directory`: what `Bik::exists()` does before the first download —
-`exception` (default) or `format` (check only the format).
+### Configuration
 
-`self_employed` settings: `cache_ttl` (seconds, default 21600; `REKVIZIT_SELF_EMPLOYED_CACHE_TTL=0` turns the cache off),
-`negative_cache_ttl` (default 600; 0 does not cache "not self-employed"), `cache_store` (a store from
-`config/cache.php`, default store when empty), `timeout` (default 65 seconds) and `url`. Cache keys are made with
-`APP_KEY`. A `Psr\Http\Client\ClientInterface` bound in the container is used instead of the built-in client.
+Every setting has an environment variable; you need none of them to start. The values below are the defaults:
+
+```dotenv
+# .env
+
+# BIC directory
+REKVIZIT_DIRECTORY_PATH=/path/to/storage/app/rekvizit/bik.json   # default: storage_path('app/rekvizit/bik.json')
+REKVIZIT_SOURCE_URL=https://www.cbr.ru/s/newbik
+REKVIZIT_SCHEDULE="30 21 * * *"          # Moscow time; null turns the scheduled update off
+REKVIZIT_MISSING_DIRECTORY=exception     # Bik::exists() before the first download: exception or format
+
+# Self-employed check
+REKVIZIT_SELF_EMPLOYED_CACHE_TTL=21600         # seconds a "self-employed" answer is kept; 0 turns the cache off
+REKVIZIT_SELF_EMPLOYED_NEGATIVE_CACHE_TTL=600  # seconds a "not self-employed" answer is kept; 0 does not cache it
+REKVIZIT_SELF_EMPLOYED_CACHE_STORE=            # a store from config/cache.php; empty means the default store
+REKVIZIT_SELF_EMPLOYED_TIMEOUT=65              # seconds to wait for the FNS service
+REKVIZIT_SELF_EMPLOYED_URL=https://statusnpd.nalog.ru/api/v1/tracker/taxpayer_status
+```
+
+The same settings are in `config/rekvizit.php` after `php artisan vendor:publish --tag=rekvizit-config`; the time zone of
+the schedule (`schedule_timezone`, default `Europe/Moscow`) is set only there. Cache keys of the self-employed check
+are made with `APP_KEY`. A `Psr\Http\Client\ClientInterface` bound in the container is used instead of the built-in
+client, and then `REKVIZIT_SELF_EMPLOYED_TIMEOUT` does not apply.
 
 ## Symfony
 

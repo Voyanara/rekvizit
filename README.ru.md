@@ -220,8 +220,21 @@ php artisan rekvizit:search сбербанк          # также: --limit=, --
 php artisan rekvizit:self-employed 500100732259 --date=2025-06-01
 ```
 
-Дальше планировщик обновляет справочник каждый день в 21:30 по Москве, когда ЦБ уже выложил справочник на следующий
-рабочий день. Статус виден в `php artisan about`.
+Статус справочника виден в `php artisan about`.
+
+### Обновление по расписанию
+
+Пакет сам добавляет `rekvizit:update` в планировщик Laravel: каждый день в 21:30 по Москве, когда ЦБ уже выложил
+справочник на следующий рабочий день. Задача выполняется, только если в приложении работает планировщик
+(`* * * * * php artisan schedule:run` в cron или `php artisan schedule:work`); проверить — `php artisan schedule:list`.
+
+```dotenv
+# .env
+REKVIZIT_SCHEDULE="0 */6 * * *"   # другое время: любое cron-выражение
+REKVIZIT_SCHEDULE=null            # выключить: обновляйте сами через php artisan rekvizit:update
+```
+
+Без обновления справочник за несколько дней устаревает, и `Bik::active()` перестаёт замечать отзыв лицензий.
 
 ```php
 use Voyanara\Rekvizit\Laravel\Facades\Banks;
@@ -257,14 +270,31 @@ php artisan vendor:publish --tag=rekvizit-config
 php artisan vendor:publish --tag=rekvizit-lang
 ```
 
-`config/rekvizit.php`: `path` (по умолчанию `storage/app/rekvizit/bik.json`), `source_url`, `schedule` (cron-выражение
-или `null`), `schedule_timezone` и `missing_directory` — что делает `Bik::exists()` до первого скачивания:
-`exception` (по умолчанию) или `format` (проверить только формат).
+### Настройки
 
-Настройки `self_employed`: `cache_ttl` (секунды, по умолчанию 21600; `REKVIZIT_SELF_EMPLOYED_CACHE_TTL=0` отключает кэш),
-`negative_cache_ttl` (по умолчанию 600; 0 — не кэшировать «не самозанятый»), `cache_store` (хранилище из
-`config/cache.php`, пусто — хранилище по умолчанию), `timeout` (по умолчанию 65 секунд) и `url`. Ключи кэша
-считаются с `APP_KEY`. Если в контейнере привязан `Psr\Http\Client\ClientInterface`, используется он.
+У каждой настройки есть переменная окружения; для старта ни одна не нужна. Ниже — значения по умолчанию:
+
+```dotenv
+# .env
+
+# Справочник БИК
+REKVIZIT_DIRECTORY_PATH=/path/to/storage/app/rekvizit/bik.json   # по умолчанию storage_path('app/rekvizit/bik.json')
+REKVIZIT_SOURCE_URL=https://www.cbr.ru/s/newbik
+REKVIZIT_SCHEDULE="30 21 * * *"          # время по Москве; null выключает обновление по расписанию
+REKVIZIT_MISSING_DIRECTORY=exception     # Bik::exists() до первого скачивания: exception или format
+
+# Проверка самозанятого
+REKVIZIT_SELF_EMPLOYED_CACHE_TTL=21600         # сколько секунд хранить ответ «самозанятый»; 0 выключает кэш
+REKVIZIT_SELF_EMPLOYED_NEGATIVE_CACHE_TTL=600  # сколько секунд хранить ответ «не самозанятый»; 0 — не кэшировать
+REKVIZIT_SELF_EMPLOYED_CACHE_STORE=            # хранилище из config/cache.php; пусто — хранилище по умолчанию
+REKVIZIT_SELF_EMPLOYED_TIMEOUT=65              # сколько секунд ждать ответа ФНС
+REKVIZIT_SELF_EMPLOYED_URL=https://statusnpd.nalog.ru/api/v1/tracker/taxpayer_status
+```
+
+Те же настройки есть в `config/rekvizit.php` после `php artisan vendor:publish --tag=rekvizit-config`; часовой пояс
+расписания (`schedule_timezone`, по умолчанию `Europe/Moscow`) задаётся только там. Ключи кэша проверки самозанятого
+считаются с `APP_KEY`. Если в контейнере привязан `Psr\Http\Client\ClientInterface`, используется он, и тогда
+`REKVIZIT_SELF_EMPLOYED_TIMEOUT` не действует.
 
 ## Symfony
 
