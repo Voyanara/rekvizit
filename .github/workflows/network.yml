@@ -1,0 +1,29 @@
+name: Bank of Russia directory
+
+# Downloads the real BIC directory once a week. If the Bank of Russia changes the URL
+# or the ED807 format, this workflow fails before users notice.
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  download:
+    name: Download and parse ED807
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: xmlreader, zip
+          coverage: none
+
+      - uses: ramsey/composer-install@v3
+
+      - name: Network tests
+        run: composer test:network
