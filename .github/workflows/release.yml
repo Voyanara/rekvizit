@@ -5,6 +5,7 @@ name: Release
 # Release notes are taken from the matching "## [0.1.0]" section of CHANGELOG.md;
 # if there is no such section, GitHub generates them from the commits.
 # If a release with this tag already exists, its title and notes are updated.
+# A tag with a suffix (0.1.0-alpha.1, 0.2.0-rc.1) becomes a GitHub pre-release.
 on:
   push:
     tags: ['*']
@@ -43,6 +44,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="$GITHUB_REF_NAME"
+          prerelease=false
+          case "$tag" in
+            *-*) prerelease=true ;;
+          esac
           has_notes=false
           if grep -q '[^[:space:]]' notes.md; then
             has_notes=true
@@ -53,12 +58,12 @@ jobs:
           if gh release view "$tag" > /dev/null 2>&1; then
             echo "Release $tag already exists, updating it"
             if [ "$has_notes" = true ]; then
-              gh release edit "$tag" --title "$tag" --notes-file notes.md --draft=false
+              gh release edit "$tag" --title "$tag" --notes-file notes.md --draft=false --prerelease="$prerelease"
             else
-              gh release edit "$tag" --title "$tag" --draft=false
+              gh release edit "$tag" --title "$tag" --draft=false --prerelease="$prerelease"
             fi
           elif [ "$has_notes" = true ]; then
-            gh release create "$tag" --verify-tag --title "$tag" --notes-file notes.md
+            gh release create "$tag" --verify-tag --title "$tag" --notes-file notes.md --prerelease="$prerelease"
           else
-            gh release create "$tag" --verify-tag --title "$tag" --generate-notes
+            gh release create "$tag" --verify-tag --title "$tag" --generate-notes --prerelease="$prerelease"
           fi
