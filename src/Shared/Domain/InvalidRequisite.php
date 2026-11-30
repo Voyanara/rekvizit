@@ -34,9 +34,14 @@ final class InvalidRequisite extends InvalidArgumentException
     /**
      * @param non-empty-list<int> $expected
      */
-    public static function length(RequisiteType $type, string $value, array $expected, int $actual): self
-    {
-        $detail = \sprintf('expected %s digits, got %d', implode(' or ', $expected), $actual);
+    public static function length(
+        RequisiteType $type,
+        string $value,
+        array $expected,
+        int $actual,
+        string $unit = 'digits',
+    ): self {
+        $detail = \sprintf('expected %s %s, got %d', implode(' or ', $expected), $unit, $actual);
 
         return new self($type, $value, InvalidReason::Length, $detail);
     }
