@@ -62,6 +62,9 @@
             "Voyanara\\Rekvizit\\Tests\\": "tests/"
         }
     },
+    "bin": [
+        "bin/rekvizit"
+    ],
     "config": {
         "sort-packages": true,
         "allow-plugins": {
@@ -81,7 +84,7 @@
     "scripts": {
         "test": "phpunit",
         "test:coverage": "phpunit --coverage-text --coverage-html=build/coverage",
-        "test:network": "phpunit --group=network",
+        "test:network": "phpunit --testsuite=Network",
         "analyse": "phpstan analyse --memory-limit=1G",
         "cs": "php-cs-fixer fix --dry-run --diff",
         "cs:fix": "php-cs-fixer fix",
