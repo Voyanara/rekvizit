@@ -1,0 +1,190 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Voyanara\Rekvizit\Laravel;
+
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\Translation\Translator;
+use Illuminate\Contracts\Validation\DataAwareRule;
+use Illuminate\Foundation\Console\AboutCommand;
+use Illuminate\Support\ServiceProvider;
+use Illuminate\Translation\PotentiallyTranslatedString;
+use Illuminate\Validation\Factory;
+use Illuminate\Validation\Validator;
+use Override;
+use Voyanara\Rekvizit\Banking\Application\BankDirectory;
+use Voyanara\Rekvizit\Banking\Application\DirectoryUpdater;
+use Voyanara\Rekvizit\Banking\Domain\BankRepository;
+use Voyanara\Rekvizit\Banking\Infrastructure\CbrDirectorySource;
+use Voyanara\Rekvizit\Banking\Infrastructure\Ed807Parser;
+use Voyanara\Rekvizit\Banking\Infrastructure\JsonFileBankRepository;
+use Voyanara\Rekvizit\Laravel\Console\StatusCommand;
+use Voyanara\Rekvizit\Laravel\Console\UpdateCommand;
+use Voyanara\Rekvizit\Laravel\Rules\BankAccount;
+use Voyanara\Rekvizit\Laravel\Rules\Bik;
+use Voyanara\Rekvizit\Laravel\Rules\Inn;
+use Voyanara\Rekvizit\Laravel\Rules\Kpp;
+use Voyanara\Rekvizit\Laravel\Rules\Ogrn;
+use Voyanara\Rekvizit\Laravel\Rules\Ogrnip;
+use Voyanara\Rekvizit\Laravel\Rules\RequisiteRule;
+use Voyanara\Rekvizit\Laravel\Rules\Snils;
+
+final class RekvizitServiceProvider extends ServiceProvider
+{
+    private const string CONFIG = __DIR__ . '/../../config/rekvizit.php';
+    private const string LANG = __DIR__ . '/../../lang';
+
+    #[Override]
+    public function register(): void
+    {
+        $this->mergeConfigFrom(self::CONFIG, 'rekvizit');
+
+        $this->app->singleton(
+            BankRepository::class,
+            static fn(Container $app): BankRepository => new JsonFileBankRepository(self::string($app, 'rekvizit.path')),
+        );
+
+        $this->app->singleton(
+            BankDirectory::class,
+            static fn(Container $app): BankDirectory => new BankDirectory(
+                $app->make(BankRepository::class),
+                'php artisan rekvizit:update',
+            ),
+        );
+
+        $this->app->singleton(
+            DirectoryUpdater::class,
+            static fn(Container $app): DirectoryUpdater => new DirectoryUpdater(
+                new CbrDirectorySource(url: self::string($app, 'rekvizit.source_url')),
+                new Ed807Parser(),
+                $app->make(BankRepository::class),
+            ),
+        );
+    }
+
+    public function boot(): void
+    {
+        $this->loadTranslationsFrom(self::LANG, 'rekvizit');
+        $this->registerStringRules();
+        $this->callAfterResolving(Schedule::class, $this->schedule(...));
+
+        if (!$this->app->runningInConsole()) {
+            return;
+        }
+
+        $this->publishes([self::CONFIG => $this->app->configPath('rekvizit.php')], 'rekvizit-config');
+        $this->publishes([self::LANG => $this->app->langPath('vendor/rekvizit')], 'rekvizit-lang');
+        $this->commands([UpdateCommand::class, StatusCommand::class]);
+
+        AboutCommand::add('Rekvizit', fn(): array => $this->about());
+    }
+
+    private function schedule(Schedule $schedule): void
+    {
+        $cron = $this->app->make(Repository::class)->get('rekvizit.schedule');
+
+        if (!\is_string($cron) || $cron === '') {
+            return;
+        }
+
+        $schedule->command(UpdateCommand::class)
+            ->cron($cron)
+            ->timezone(self::string($this->app, 'rekvizit.schedule_timezone'));
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function about(): array
+    {
+        $metadata = $this->app->make(BankDirectory::class)->metadata();
+
+        return [
+            'BIC directory' => $metadata === null
+                ? 'not installed (php artisan rekvizit:update)'
+                : \sprintf('%s, %d participants', $metadata->directoryDate->format('Y-m-d'), $metadata->bankCount),
+            'Directory path' => self::string($this->app, 'rekvizit.path'),
+        ];
+    }
+
+    /**
+     * String rules: "inn", "inn:legal", "kpp", "ogrn", "ogrnip", "snils", "bik", "bik:exists", "bik:active",
+     * "bank_account:bik_field".
+     */
+    private function registerStringRules(): void
+    {
+        $this->callAfterResolving('validator', function (Factory $validator): void {
+            $rules = [
+                'inn' => static fn(?string $parameter): RequisiteRule => new Inn($parameter),
+                'kpp' => static fn(): RequisiteRule => new Kpp(),
+                'ogrn' => static fn(): RequisiteRule => new Ogrn(),
+                'ogrnip' => static fn(): RequisiteRule => new Ogrnip(),
+                'snils' => static fn(): RequisiteRule => new Snils(),
+                'bik' => static fn(?string $parameter): RequisiteRule => new Bik($parameter),
+                'bank_account' => static fn(?string $parameter): RequisiteRule => new BankAccount($parameter ?? 'bik'),
+            ];
+
+            foreach ($rules as $name => $factory) {
+                $validator->extend(
+                    $name,
+                    fn(string $attribute, mixed $value, array $parameters, Validator $validator): bool => $this->passes(
+                        $name,
+                        $factory($this->first($parameters)),
+                        $attribute,
+                        $value,
+                        $validator,
+                    ),
+                );
+            }
+        });
+    }
+
+    /**
+     * Runs a rule object for a string rule and puts its translated message where the validator looks for it.
+     */
+    private function passes(string $name, RequisiteRule $rule, string $attribute, mixed $value, Validator $validator): bool
+    {
+        if ($rule instanceof DataAwareRule) {
+            $rule->setData($validator->getData());
+        }
+
+        $message = null;
+        $translator = $this->app->make(Translator::class);
+
+        $rule->validate($attribute, $value, static function (string $key) use (&$message, $translator): PotentiallyTranslatedString {
+            $message = new PotentiallyTranslatedString($key, $translator);
+
+            return $message;
+        });
+
+        if (!$message instanceof PotentiallyTranslatedString) {
+            return true;
+        }
+
+        $validator->setFallbackMessages([...$validator->fallbackMessages, $name => (string) $message]);
+
+        return false;
+    }
+
+    /**
+     * The first parameter of a string rule: "bik:exists" gives "exists".
+     *
+     * @param array<array-key, mixed> $parameters
+     */
+    private function first(array $parameters): ?string
+    {
+        $first = $parameters[0] ?? null;
+
+        return \is_string($first) && $first !== '' ? $first : null;
+    }
+
+    private static function string(Container $app, string $key): string
+    {
+        $value = $app->make(Repository::class)->get($key);
+
+        return \is_string($value) ? $value : '';
+    }
+}
