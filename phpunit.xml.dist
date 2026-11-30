@@ -4,7 +4,7 @@
          bootstrap="vendor/autoload.php"
          cacheDirectory=".cache/phpunit"
          colors="true"
-         defaultTestSuite="Unit,Integration,Laravel"
+         defaultTestSuite="Unit,Integration,Laravel,Symfony"
          executionOrder="random"
          beStrictAboutOutputDuringTests="true"
          failOnRisky="true"
@@ -23,6 +23,9 @@
         </testsuite>
         <testsuite name="Laravel">
             <directory>tests/Laravel</directory>
+        </testsuite>
+        <testsuite name="Symfony">
+            <directory>tests/Symfony</directory>
         </testsuite>
         <testsuite name="Network">
             <directory>tests/Network</directory>
