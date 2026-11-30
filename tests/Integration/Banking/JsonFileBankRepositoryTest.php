@@ -70,9 +70,11 @@ final class JsonFileBankRepositoryTest extends TestCase
         $repository = new JsonFileBankRepository($path);
 
         self::assertFileExists($path);
-        self::assertSame('2026-11-29', $repository->metadata()?->directoryDate->format('Y-m-d'));
-        self::assertSame('2026-11-30 10:00:00', $repository->metadata()->updatedAt->format('Y-m-d H:i:s'));
-        self::assertSame(8, $repository->metadata()->bankCount);
+        $saved = $repository->metadata();
+        self::assertNotNull($saved);
+        self::assertSame('2026-11-29', $saved->directoryDate->format('Y-m-d'));
+        self::assertSame('2026-11-30 10:00:00', $saved->updatedAt->format('Y-m-d H:i:s'));
+        self::assertSame(8, $saved->bankCount);
 
         foreach ($snapshot->banks as $bank) {
             self::assertEquals($bank, $repository->find($bank->bik), $bank->bik->value);

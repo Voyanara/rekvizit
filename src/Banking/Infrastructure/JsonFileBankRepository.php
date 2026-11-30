@@ -40,6 +40,9 @@ final class JsonFileBankRepository implements BankRepository
         private readonly string $path,
     ) {}
 
+    /**
+     * @phpstan-impure
+     */
     #[Override]
     public function find(Bik $bik): ?Bank
     {
@@ -49,6 +52,9 @@ final class JsonFileBankRepository implements BankRepository
         return \is_array($row) ? BankNormalizer::denormalize($row) : null;
     }
 
+    /**
+     * @phpstan-impure
+     */
     #[Override]
     public function metadata(): ?DirectoryMetadata
     {
