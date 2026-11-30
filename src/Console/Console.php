@@ -29,7 +29,7 @@ final class Console
         $path = $options['path'] ?? Rekvizit::defaultPath();
 
         return match ($command) {
-            'update' => $this->update($path, $options['from'] ?? null, $output),
+            'update' => $this->update($path, $options['from'] ?? null, isset($options['force']), $output),
             'status' => $this->status($path, $output),
             'help', '--help', '-h' => $this->help($output),
             default => $this->unknown($command, $output),
@@ -39,7 +39,7 @@ final class Console
     /**
      * @param resource $output
      */
-    private function update(string $path, ?string $from, $output): int
+    private function update(string $path, ?string $from, bool $force, $output): int
     {
         $this->write($output, $from === null
             ? 'Downloading the Bank of Russia BIC directory...'
@@ -47,7 +47,7 @@ final class Console
 
         try {
             $source = $from === null ? null : new LocalFileDirectorySource($from);
-            $metadata = Rekvizit::updater($path, $source)->update();
+            $metadata = Rekvizit::updater($path, $source)->update(force: $force);
         } catch (DirectoryUpdateFailed $exception) {
             $this->write($output, 'Error: ' . $exception->getMessage());
 
@@ -98,6 +98,7 @@ final class Console
               --path=<file>   Where the directory is stored (default: $REKVIZIT_DIRECTORY_PATH
                               or var/rekvizit/bik.json in the project root)
               --from=<file>   update: import a downloaded archive or XML file instead of downloading
+              --force         update: install even if the directory is older or much smaller than the installed one
             TEXT);
 
         return self::SUCCESS;
@@ -134,6 +135,12 @@ final class Console
         foreach ($arguments as $argument) {
             if (preg_match('/^--([a-z]+)=(.*)$/', $argument, $match) === 1) {
                 $options[$match[1]] = $match[2];
+
+                continue;
+            }
+
+            if (preg_match('/^--([a-z]+)$/', $argument, $match) === 1) {
+                $options[$match[1]] = '1';
             }
         }
 

@@ -34,6 +34,10 @@ final readonly class Snils implements Stringable
     {
         $digits = Guard::digits(RequisiteType::Snils, $value, [11]);
 
+        if (str_starts_with($digits, '000000000')) {
+            throw InvalidRequisite::format(RequisiteType::Snils, $value, 'the number 000-000-000 does not exist');
+        }
+
         if ((int) substr($digits, 0, 9) <= self::LAST_UNCHECKED_NUMBER) {
             return new self($digits);
         }

@@ -52,16 +52,15 @@ final class Rekvizit
 
     /**
      * The REKVIZIT_DIRECTORY_PATH environment variable, or var/rekvizit/bik.json in the project root.
+     * The variable is read from the process environment and from $_ENV / $_SERVER, which is where
+     * Symfony Dotenv and similar loaders put the values of a .env file.
      */
     public static function defaultPath(): string
     {
-        $fromEnvironment = getenv(self::PATH_VARIABLE);
+        $candidates = [getenv(self::PATH_VARIABLE), $_ENV[self::PATH_VARIABLE] ?? null, $_SERVER[self::PATH_VARIABLE] ?? null];
+        $fromEnvironment = array_find($candidates, static fn(mixed $value): bool => \is_string($value) && $value !== '');
 
-        if (\is_string($fromEnvironment) && $fromEnvironment !== '') {
-            return $fromEnvironment;
-        }
-
-        return self::projectRoot() . '/var/rekvizit/bik.json';
+        return \is_string($fromEnvironment) ? $fromEnvironment : self::projectRoot() . '/var/rekvizit/bik.json';
     }
 
     private static function projectRoot(): string

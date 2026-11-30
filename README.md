@@ -64,6 +64,7 @@ Kpp::fromString('7736ab001')->reasonCode();       // "AB": Latin letters are all
 Snils::fromString('11223344595')->format();       // "112-233-445 95"
 
 AccountNumber::isValidFor('40702810938000000001', '044525225');  // true
+AccountNumber::isValidFor('40102810545370000003', '004525988');  // true: single treasury account of a treasury office
 AccountNumber::forBik('30101810400000000225', Bik::fromString('044525225'))->isCorrespondentAccount(); // true
 ```
 
@@ -75,7 +76,7 @@ AccountNumber::forBik('30101810400000000225', Bik::fromString('044525225'))->isC
 | `Ogrnip` | 15 digits, starts with 3, control digit (mod 13) |
 | `Snils` | 11 digits, control number (not checked for numbers up to 001-001-998) |
 | `Bik` | 9 digits |
-| `AccountNumber` | 20 characters, clearing currency letter in position 6, control key against a BIK |
+| `AccountNumber` | 20 characters, clearing currency letter in position 6, control key against a BIK (including correspondent accounts and treasury accounts held at the Bank of Russia) |
 
 Every class has `fromString()`, `tryFrom()`, `isValid()`, `equals()` and casts to string.
 `fromString()` throws `InvalidRequisite` that tells what is wrong:
@@ -137,14 +138,16 @@ page can show a warning and a button that calls `Rekvizit::updater()->update()`.
 `vendor/bin/rekvizit update --from=20261130ED01OSBR.zip`.
 
 **Storage**: one JSON file of about 850 KB, replaced atomically; a bank is turned into an object only when requested.
-Updating never breaks the installed copy: if the download or parsing fails, the old copy stays.
+Updating never breaks the installed copy: if the download or parsing fails, the old copy stays. A suspicious
+directory (older than the installed one, or with less than half of its participants) is refused; add `--force` to
+install it anyway. Long-running workers (Octane, queue workers) notice a new file automatically, no restart needed.
 
 ## Laravel
 
 The service provider is discovered automatically.
 
 ```bash
-php artisan rekvizit:update     # also: --from=<downloaded archive>
+php artisan rekvizit:update     # also: --from=<downloaded archive>, --force
 php artisan rekvizit:status
 ```
 

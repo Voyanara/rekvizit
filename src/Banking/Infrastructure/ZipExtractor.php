@@ -24,7 +24,7 @@ final class ZipExtractor
     /**
      * @throws DirectoryUpdateFailed
      */
-    public static function extractDirectory(string $bytes): string
+    public static function extractDirectory(string $bytes, int $maxBytes): string
     {
         if (!class_exists(ZipArchive::class)) {
             throw DirectoryUpdateFailed::download('the "zip" PHP extension is required to unpack the directory');
@@ -37,13 +37,13 @@ final class ZipExtractor
         }
 
         try {
-            return self::read($path);
+            return self::read($path, $maxBytes);
         } finally {
             @unlink($path);
         }
     }
 
-    private static function read(string $path): string
+    private static function read(string $path, int $maxBytes): string
     {
         $zip = new ZipArchive();
 
@@ -53,6 +53,7 @@ final class ZipExtractor
 
         try {
             $index = self::directoryIndex($zip);
+            self::assertSize($zip, $index, $maxBytes);
             $xml = $index === null ? false : $zip->getFromIndex($index);
         } finally {
             $zip->close();
@@ -63,6 +64,22 @@ final class ZipExtractor
         }
 
         return $xml;
+    }
+
+    /**
+     * The real file is under 1 MB; a small archive that unpacks into gigabytes would exhaust memory.
+     */
+    private static function assertSize(ZipArchive $zip, ?int $index, int $maxBytes): void
+    {
+        $size = $index === null ? false : $zip->statIndex($index);
+
+        if ($size !== false && $size['size'] > $maxBytes) {
+            throw DirectoryUpdateFailed::invalidFile(\sprintf(
+                'the directory file in the archive is larger than %d bytes (%d bytes)',
+                $maxBytes,
+                $size['size'],
+            ));
+        }
     }
 
     /**

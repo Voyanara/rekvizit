@@ -10,7 +10,7 @@ use Voyanara\Rekvizit\Requisites\Domain\Kpp as KppValue;
 final class Kpp extends RequisiteRule
 {
     #[Override]
-    protected function failure(string $value): ?string
+    protected function failure(string $value, string $attribute): ?string
     {
         return KppValue::isValid($value) ? null : $this->formatMessage();
     }

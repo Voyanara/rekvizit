@@ -32,6 +32,18 @@ final class UpdateCommandTest extends TestCase
         self::assertFileDoesNotExist($this->directoryPath);
     }
 
+    public function test_refuses_a_suspicious_directory_unless_forced(): void
+    {
+        $this->installDirectory();
+        $smaller = $this->directoryWithOneBank();
+
+        $this->command('rekvizit:update', ['--from' => $smaller])->expectsOutputToContain('--force')->assertFailed();
+        $this->command('rekvizit:update', ['--from' => $smaller, '--force' => true])->assertSuccessful();
+
+        unlink($smaller);
+        self::assertSame(1, \Voyanara\Rekvizit\Laravel\Facades\Banks::metadata()?->bankCount);
+    }
+
     public function test_status_command_reports_the_directory(): void
     {
         $this->command('rekvizit:status')->expectsOutputToContain('not installed')->assertFailed();

@@ -22,8 +22,10 @@ final readonly class DirectoryMetadata
     /**
      * Whether the directory is older than the given number of days.
      */
-    public function isStale(int $days, DateTimeImmutable $now = new DateTimeImmutable()): bool
+    public function isStale(int $days, ?DateTimeImmutable $now = null): bool
     {
+        $now ??= new DateTimeImmutable();
+
         return $this->directoryDate < $now->modify(\sprintf('-%d days', $days));
     }
 }

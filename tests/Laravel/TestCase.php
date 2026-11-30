@@ -60,6 +60,14 @@ abstract class TestCase extends Testbench
         return $pending;
     }
 
+    /**
+     * A valid directory of the same date with a single bank: an update that looks suspicious.
+     */
+    protected function directoryWithOneBank(): string
+    {
+        return ZipFixture::singleBankFile();
+    }
+
     protected function installDirectory(): void
     {
         $archive = tempnam(sys_get_temp_dir(), 'rekvizit-') . '.zip';

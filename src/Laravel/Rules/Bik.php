@@ -6,6 +6,7 @@ namespace Voyanara\Rekvizit\Laravel\Rules;
 
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Config\Repository;
+use InvalidArgumentException;
 use Override;
 use Voyanara\Rekvizit\Banking\Application\BankDirectory;
 use Voyanara\Rekvizit\Banking\Domain\Bik as BikValue;
@@ -19,9 +20,21 @@ final class Bik extends RequisiteRule
     public const string EXISTS = 'exists';
     public const string ACTIVE = 'active';
 
+    /**
+     * @throws InvalidArgumentException for a check other than "exists" or "active"
+     */
     public function __construct(
         private readonly ?string $check = null,
-    ) {}
+    ) {
+        if (!\in_array($check, [null, self::EXISTS, self::ACTIVE], true)) {
+            throw new InvalidArgumentException(\sprintf(
+                'Unknown BIK check "%s": use "%s" or "%s".',
+                $check,
+                self::EXISTS,
+                self::ACTIVE,
+            ));
+        }
+    }
 
     public static function exists(): self
     {
@@ -34,7 +47,7 @@ final class Bik extends RequisiteRule
     }
 
     #[Override]
-    protected function failure(string $value): ?string
+    protected function failure(string $value, string $attribute): ?string
     {
         $bik = BikValue::tryFrom($value);
 

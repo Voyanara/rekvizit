@@ -77,6 +77,7 @@ final class BankDirectoryTest extends TestCase
         self::assertSame(2, $directory->metadata()?->bankCount);
         self::assertFalse($directory->isStale(7, new DateTimeImmutable('2026-12-01')));
         self::assertTrue($directory->isStale(7, new DateTimeImmutable('2026-12-30')));
+        self::assertTrue($directory->isStale(0), 'null means now; the fixture date is in the past');
     }
 
     private function directory(): BankDirectory

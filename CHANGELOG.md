@@ -6,6 +6,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-11-30
+
+Fixes from a security and performance review.
+
+### Fixed
+
+- Long-running workers (Octane, queue workers, RoadRunner) now see a directory installed or updated after they
+  started: the JSON file is re-read when its inode, size or modification time changes.
+- Correspondent subaccounts (30103, 30105, 30124, 30127) and Federal Treasury office accounts (40102, 40116) are
+  checked against the participant's BIK with the Bank of Russia rule; `Bank::correspondentAccount()` returns the
+  single treasury account of a treasury office. New `AccountNumber::matchesAtBankOfRussia()`.
+- Laravel `BankAccount` rule and `bank_account:items.*.bik` work for arrays of accounts.
+- The stored file is readable by other users before it replaces the old copy.
+- `Banks::isStale(7, null)` no longer throws a TypeError.
+
+### Security
+
+- The download is limited to 20 MB and the unpacked directory to 64 MB, so a crafted archive cannot exhaust memory.
+- Redirects are followed only to HTTPS on the configured host or the Bank of Russia domain.
+
+### Changed
+
+- An update that looks wrong (an older directory, or fewer than half of the installed participants) is refused;
+  `--force` (`update(force: true)`) installs it anyway.
+- INN with region code 00 and SNILS 000-000-000 are invalid (they passed the checksum).
+- Unknown rule parameters (`bik:foo`, `inn:company`) throw `InvalidArgumentException` instead of being ignored.
+- `REKVIZIT_DIRECTORY_PATH` is also read from `$_ENV` and `$_SERVER` (Symfony Dotenv).
+- CI: third-party actions are pinned by commit SHA; the coverage job runs the tests once.
+
 ## [0.1.2] - 2026-11-30
 
 ### Added
@@ -66,7 +95,8 @@ First preview. The API may still change before 0.1.0.
 - Domain model of the Bank of Russia BIC directory: `Bank`, `BankAccount`, `Address`,
   `Restriction` and enums with the official code descriptions.
 
-[Unreleased]: https://github.com/Voyanara/rekvizit/compare/0.1.2...HEAD
+[Unreleased]: https://github.com/Voyanara/rekvizit/compare/0.1.3...HEAD
+[0.1.3]: https://github.com/Voyanara/rekvizit/compare/0.1.2...0.1.3
 [0.1.2]: https://github.com/Voyanara/rekvizit/compare/0.1.1...0.1.2
 [0.1.1]: https://github.com/Voyanara/rekvizit/compare/0.1.0...0.1.1
 [0.1.0]: https://github.com/Voyanara/rekvizit/compare/0.1.0-alpha.2...0.1.0

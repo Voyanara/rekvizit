@@ -33,6 +33,14 @@ final class LocalFileDirectorySourceTest extends TestCase
         self::assertSame(ZipFixture::directoryXml(), new LocalFileDirectorySource($path)->fetch());
     }
 
+    public function test_refuses_a_file_larger_than_the_limit(): void
+    {
+        $this->expectException(DirectoryUpdateFailed::class);
+        $this->expectExceptionMessage('larger than');
+
+        new LocalFileDirectorySource(__DIR__ . '/../../Fixtures/ed807/directory.xml', maxBytes: 1000)->fetch();
+    }
+
     public function test_reports_a_missing_file(): void
     {
         $this->expectException(DirectoryUpdateFailed::class);

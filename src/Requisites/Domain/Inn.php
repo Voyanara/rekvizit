@@ -33,6 +33,10 @@ final readonly class Inn implements Stringable
     {
         $digits = Guard::digits(RequisiteType::Inn, $value, [10, 12]);
 
+        if (str_starts_with($digits, '00')) {
+            throw InvalidRequisite::format(RequisiteType::Inn, $value, 'the region code 00 does not exist');
+        }
+
         if (!self::hasValidControlDigits($digits)) {
             throw InvalidRequisite::checksum(RequisiteType::Inn, $value);
         }

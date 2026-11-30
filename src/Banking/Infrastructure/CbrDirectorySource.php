@@ -25,18 +25,23 @@ final readonly class CbrDirectorySource implements DirectorySource
 
     private const string USER_AGENT = 'voyanara/rekvizit (+https://github.com/Voyanara/rekvizit)';
     private const int MAX_REDIRECTS = 5;
+    private const int CHUNK_BYTES = 1_048_576;
 
     public function __construct(
         private ?ClientInterface $client = null,
         private ?RequestFactoryInterface $requests = null,
         private string $url = self::URL,
+        /** The published archive is about 100 KB. */
+        private int $maxArchiveBytes = 20 * 1_048_576,
+        /** The XML file inside is about 700 KB. */
+        private int $maxDirectoryBytes = 64 * 1_048_576,
     ) {}
 
     #[Override]
     public function fetch(): string
     {
         $response = $this->download($this->url);
-        $body = (string) $response->getBody();
+        $body = $this->readBody($response);
 
         if (!ZipExtractor::isZip($body)) {
             $type = $response->getHeaderLine('Content-Type');
@@ -48,7 +53,29 @@ final readonly class CbrDirectorySource implements DirectorySource
             ));
         }
 
-        return ZipExtractor::extractDirectory($body);
+        return ZipExtractor::extractDirectory($body, $this->maxDirectoryBytes);
+    }
+
+    private function readBody(ResponseInterface $response): string
+    {
+        $stream = $response->getBody();
+        $body = '';
+
+        while (!$stream->eof()) {
+            $chunk = $stream->read(self::CHUNK_BYTES);
+
+            if ($chunk === '') {
+                break;
+            }
+
+            $body .= $chunk;
+
+            if (\strlen($body) > $this->maxArchiveBytes) {
+                throw DirectoryUpdateFailed::download(\sprintf('the response is larger than %d bytes', $this->maxArchiveBytes));
+            }
+        }
+
+        return $body;
     }
 
     private function download(string $url): ResponseInterface
@@ -70,6 +97,7 @@ final readonly class CbrDirectorySource implements DirectorySource
 
             if ($response->getStatusCode() >= 300 && $response->getStatusCode() < 400 && $location !== '') {
                 $url = $this->resolve($url, $location);
+                $this->assertSafeRedirect($url);
 
                 continue;
             }
@@ -104,13 +132,33 @@ final readonly class CbrDirectorySource implements DirectorySource
 
     private function resolve(string $current, string $location): string
     {
-        if (preg_match('#^https?://#i', $location) === 1) {
+        if (preg_match('#^[a-z][a-z0-9+.-]*://#i', $location) === 1) {
             return $location;
         }
 
         $parts = parse_url($current);
-        $origin = ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? '');
+        $port = isset($parts['port']) ? ':' . $parts['port'] : '';
+        $origin = ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? '') . $port;
 
         return $origin . '/' . ltrim($location, '/');
+    }
+
+    /**
+     * Redirects may only lead to HTTPS on the configured host or on the Bank of Russia domain:
+     * a tampered response must not send the download to plain HTTP or to an internal address.
+     */
+    private function assertSafeRedirect(string $url): void
+    {
+        $target = parse_url($url);
+        $host = strtolower($target['host'] ?? '');
+        $configuredHost = strtolower((string) parse_url($this->url, PHP_URL_HOST));
+
+        $safe = strtolower($target['scheme'] ?? '') === 'https'
+            && $host !== ''
+            && ($host === $configuredHost || $host === 'cbr.ru' || str_ends_with($host, '.cbr.ru'));
+
+        if (!$safe) {
+            throw DirectoryUpdateFailed::download(\sprintf('unsafe redirect to %s', $url));
+        }
     }
 }

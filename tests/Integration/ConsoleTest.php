@@ -56,6 +56,21 @@ final class ConsoleTest extends TestCase
         self::assertStringContainsString('8 participants', $output);
     }
 
+    public function test_update_refuses_a_suspicious_directory_unless_forced(): void
+    {
+        $smaller = ZipFixture::singleBankFile();
+        $this->execute('update', '--path=' . $this->directory, '--from=' . $this->archive);
+
+        [$code, $output] = $this->execute('update', '--path=' . $this->directory, '--from=' . $smaller);
+        self::assertSame(1, $code);
+        self::assertStringContainsString('only 1 participants instead of 8', $output);
+
+        [$code] = $this->execute('update', '--path=' . $this->directory, '--from=' . $smaller, '--force');
+        unlink($smaller);
+        self::assertSame(0, $code);
+        self::assertStringContainsString('1 participants', $this->execute('status', '--path=' . $this->directory)[1]);
+    }
+
     public function test_update_reports_a_failure(): void
     {
         [$code, $output] = $this->execute('update', '--path=' . $this->directory, '--from=/missing.zip');

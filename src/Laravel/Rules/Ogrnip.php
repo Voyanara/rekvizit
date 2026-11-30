@@ -10,7 +10,7 @@ use Voyanara\Rekvizit\Requisites\Domain\Ogrnip as OgrnipValue;
 final class Ogrnip extends RequisiteRule
 {
     #[Override]
-    protected function failure(string $value): ?string
+    protected function failure(string $value, string $attribute): ?string
     {
         return OgrnipValue::isValid($value) ? null : $this->formatMessage();
     }

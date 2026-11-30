@@ -91,6 +91,70 @@ final class CbrDirectorySourceTest extends TestCase
         $this->source(new FakeHttpClient(...$redirects))->fetch();
     }
 
+    public function test_refuses_a_response_larger_than_the_limit(): void
+    {
+        $client = new FakeHttpClient(new Response(200, [], ZipFixture::directory()));
+
+        $this->expectException(DirectoryUpdateFailed::class);
+        $this->expectExceptionMessage('larger than');
+
+        new CbrDirectorySource($client, new HttpFactory(), maxArchiveBytes: 1000)->fetch();
+    }
+
+    public function test_refuses_an_archive_that_unpacks_into_a_huge_file(): void
+    {
+        $zip = ZipFixture::create(['20261130_ED807_full.xml' => str_repeat('0', 50_000)]);
+
+        $this->expectException(DirectoryUpdateFailed::class);
+        $this->expectExceptionMessage('larger than');
+
+        new CbrDirectorySource(new FakeHttpClient(new Response(200, [], $zip)), new HttpFactory(), maxDirectoryBytes: 10_000)->fetch();
+    }
+
+    public function test_refuses_a_redirect_to_plain_http(): void
+    {
+        $client = new FakeHttpClient(new Response(302, ['Location' => 'http://www.cbr.ru/vfs/?id=1']));
+
+        $this->expectException(DirectoryUpdateFailed::class);
+        $this->expectExceptionMessage('unsafe redirect');
+
+        $this->source($client)->fetch();
+    }
+
+    public function test_refuses_a_redirect_to_another_site(): void
+    {
+        $client = new FakeHttpClient(new Response(302, ['Location' => 'https://evil.example/newbik.zip']));
+
+        $this->expectException(DirectoryUpdateFailed::class);
+        $this->expectExceptionMessage('unsafe redirect');
+
+        $this->source($client)->fetch();
+    }
+
+    public function test_follows_a_redirect_within_the_bank_of_russia_domain(): void
+    {
+        $client = new FakeHttpClient(
+            new Response(302, ['Location' => 'https://files.cbr.ru/newbik.zip']),
+            new Response(200, [], ZipFixture::directory()),
+        );
+
+        $this->source($client)->fetch();
+
+        self::assertSame('https://files.cbr.ru/newbik.zip', (string) $client->requests[1]->getUri());
+    }
+
+    public function test_a_relative_redirect_keeps_the_port_of_a_mirror(): void
+    {
+        $client = new FakeHttpClient(
+            new Response(302, ['Location' => '/files/newbik.zip']),
+            new Response(200, [], ZipFixture::directory()),
+        );
+
+        new CbrDirectorySource($client, new HttpFactory(), 'https://mirror.test:8443/newbik')->fetch();
+
+        self::assertSame('https://mirror.test:8443/files/newbik.zip', (string) $client->requests[1]->getUri());
+    }
+
     private function source(FakeHttpClient $client): CbrDirectorySource
     {
         $factory = new HttpFactory();

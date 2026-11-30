@@ -78,7 +78,7 @@ final readonly class BankDirectory
     /**
      * True when the directory is missing or older than the given number of days.
      */
-    public function isStale(int $days = 7, DateTimeImmutable $now = new DateTimeImmutable()): bool
+    public function isStale(int $days = 7, ?DateTimeImmutable $now = null): bool
     {
         return $this->repository->metadata()?->isStale($days, $now) ?? true;
     }

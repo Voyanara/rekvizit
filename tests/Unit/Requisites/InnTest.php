@@ -80,6 +80,8 @@ final class InnTest extends TestCase
         yield '12 digits, wrong 11th digit' => ['500100732249', InvalidReason::Checksum];
         yield '12 digits, wrong 12th digit' => ['500100732258', InvalidReason::Checksum];
         yield 'all zeros of wrong length' => ['000000000', InvalidReason::Length];
+        yield 'all zeros, 10 digits (passes the checksum)' => ['0000000000', InvalidReason::Format];
+        yield 'all zeros, 12 digits (passes the checksum)' => ['000000000000', InvalidReason::Format];
     }
 
     #[DataProvider('invalid_values')]

@@ -58,6 +58,7 @@ final class SnilsTest extends TestCase
         yield 'wrong control number' => ['11223344596', InvalidReason::Checksum];
         yield 'sum 100 must give 00' => ['11223345899', InvalidReason::Checksum];
         yield 'first checked number with wrong control' => ['00100199900', InvalidReason::Checksum];
+        yield 'all zeros' => ['000-000-000 00', InvalidReason::Format];
     }
 
     #[DataProvider('invalid_values')]

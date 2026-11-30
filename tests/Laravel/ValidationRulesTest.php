@@ -86,6 +86,35 @@ final class ValidationRulesTest extends TestCase
         self::assertTrue(Validator::make(['bank' => ['bik' => '044525974'], 'account' => '40702810938000000001'], $rules)->fails());
     }
 
+    public function test_bank_account_works_inside_an_array_of_accounts(): void
+    {
+        $data = ['items' => [
+            ['bik' => '044525225', 'account' => '40702810938000000001'],
+            ['bik' => '044525974', 'account' => '40702810938000000001'],
+        ]];
+
+        $object = Validator::make($data, ['items.*.account' => [new BankAccount('items.*.bik')]]);
+        $string = Validator::make($data, ['items.*.account' => 'bank_account:items.*.bik']);
+
+        self::assertSame(['items.1.account'], $object->errors()->keys());
+        self::assertSame(['items.1.account'], $string->errors()->keys());
+    }
+
+    public function test_unknown_rule_parameters_are_reported(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('"foo"');
+
+        Validator::make(['bik' => '044525225'], ['bik' => 'bik:foo'])->passes();
+    }
+
+    public function test_unknown_inn_kind_is_reported(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new Inn('company');
+    }
+
     public function test_bank_account_fails_when_the_bik_is_missing_or_invalid(): void
     {
         $rules = ['account' => [new BankAccount('bik')]];

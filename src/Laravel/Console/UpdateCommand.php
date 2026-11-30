@@ -15,7 +15,8 @@ final class UpdateCommand extends Command
 {
     /** @var string */
     protected $signature = 'rekvizit:update
-        {--from= : Import a downloaded archive or XML file instead of downloading from cbr.ru}';
+        {--from= : Import a downloaded archive or XML file instead of downloading from cbr.ru}
+        {--force : Install the directory even if it is older or much smaller than the installed one}';
 
     /** @var string */
     protected $description = 'Download the Bank of Russia BIC directory and replace the installed copy';
@@ -29,7 +30,7 @@ final class UpdateCommand extends Command
         }
 
         try {
-            $metadata = $updater->update();
+            $metadata = $updater->update(force: (bool) $this->option('force'));
         } catch (DirectoryUpdateFailed $exception) {
             $this->components->error($exception->getMessage());
 

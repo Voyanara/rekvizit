@@ -22,7 +22,7 @@ abstract class RequisiteRule implements ValidationRule
             default => null,
         };
 
-        $failure = $string === null ? $this->formatMessage() : $this->failure($string);
+        $failure = $string === null ? $this->formatMessage() : $this->failure($string, $attribute);
 
         if ($failure !== null) {
             $fail('rekvizit::validation.' . $failure)->translate();
@@ -32,7 +32,7 @@ abstract class RequisiteRule implements ValidationRule
     /**
      * Key of the message in rekvizit::validation when the value is invalid, null when it is valid.
      */
-    abstract protected function failure(string $value): ?string;
+    abstract protected function failure(string $value, string $attribute): ?string;
 
     /**
      * Key of the message for a value of a wrong type.

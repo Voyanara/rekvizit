@@ -46,4 +46,24 @@ final class ZipFixture
     {
         return (string) file_get_contents(__DIR__ . '/../Fixtures/ed807/directory.xml');
     }
+
+    /**
+     * Writes a valid directory of the fixture date with only Sberbank in it and returns the file path.
+     */
+    public static function singleBankFile(): string
+    {
+        $xml = <<<'XML'
+            <?xml version="1.0" encoding="UTF-8"?>
+            <ED807 xmlns="urn:cbr-ru:ed:v2.0" EDDate="2026-11-29" InfoTypeCode="FIRR">
+              <BICDirectoryEntry BIC="044525225">
+                <ParticipantInfo NameP="ПАО Сбербанк" Rgn="45" DateIn="1996-10-04" PtType="20" ParticipantStatus="PSAC"/>
+              </BICDirectoryEntry>
+            </ED807>
+            XML;
+
+        $path = tempnam(sys_get_temp_dir(), 'rekvizit-') . '.xml';
+        file_put_contents($path, $xml);
+
+        return $path;
+    }
 }
