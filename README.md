@@ -7,7 +7,7 @@
   <a href="https://packagist.org/packages/voyanara/rekvizit"><img src="https://img.shields.io/packagist/v/voyanara/rekvizit" alt="Latest version"></a>
   <a href="https://packagist.org/packages/voyanara/rekvizit"><img src="https://img.shields.io/packagist/dependency-v/voyanara/rekvizit/php" alt="PHP version"></a>
   <a href="https://packagist.org/packages/voyanara/rekvizit"><img src="https://img.shields.io/packagist/dt/voyanara/rekvizit" alt="Downloads"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/packagist/l/voyanara/rekvizit" alt="License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Voyanara/rekvizit" alt="License"></a>
 </p>
 
 <p align="center"><b>English</b> · <a href="README.ru.md">Русский</a></p>
