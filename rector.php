@@ -8,7 +8,7 @@ use Rector\PHPUnit\CodeQuality\Rector\Class_\PreferPHPUnitThisCallRector;
 return RectorConfig::configure()
     ->withPaths(array_filter([__DIR__ . '/src', __DIR__ . '/tests', __DIR__ . '/config'], is_dir(...)))
     ->withCache(__DIR__ . '/.cache/rector')
-    ->withPhpSets(php84: true)
+    ->withPhpSets(php83: true)
     ->withPreparedSets(
         deadCode: true,
         codeQuality: true,

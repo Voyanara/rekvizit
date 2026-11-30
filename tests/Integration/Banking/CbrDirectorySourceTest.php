@@ -98,7 +98,7 @@ final class CbrDirectorySourceTest extends TestCase
         $this->expectException(DirectoryUpdateFailed::class);
         $this->expectExceptionMessage('larger than');
 
-        new CbrDirectorySource($client, new HttpFactory(), maxArchiveBytes: 1000)->fetch();
+        (new CbrDirectorySource($client, new HttpFactory(), maxArchiveBytes: 1000))->fetch();
     }
 
     public function test_refuses_an_archive_that_unpacks_into_a_huge_file(): void
@@ -108,7 +108,7 @@ final class CbrDirectorySourceTest extends TestCase
         $this->expectException(DirectoryUpdateFailed::class);
         $this->expectExceptionMessage('larger than');
 
-        new CbrDirectorySource(new FakeHttpClient(new Response(200, [], $zip)), new HttpFactory(), maxDirectoryBytes: 10_000)->fetch();
+        (new CbrDirectorySource(new FakeHttpClient(new Response(200, [], $zip)), new HttpFactory(), maxDirectoryBytes: 10_000))->fetch();
     }
 
     public function test_refuses_a_redirect_to_plain_http(): void
@@ -150,7 +150,7 @@ final class CbrDirectorySourceTest extends TestCase
             new Response(200, [], ZipFixture::directory()),
         );
 
-        new CbrDirectorySource($client, new HttpFactory(), 'https://mirror.test:8443/newbik')->fetch();
+        (new CbrDirectorySource($client, new HttpFactory(), 'https://mirror.test:8443/newbik'))->fetch();
 
         self::assertSame('https://mirror.test:8443/files/newbik.zip', (string) $client->requests[1]->getUri());
     }

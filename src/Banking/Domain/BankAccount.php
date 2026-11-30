@@ -46,16 +46,23 @@ final readonly class BankAccount
 
     public function hasRestriction(RestrictionCode $code): bool
     {
-        return array_any($this->restrictions, static fn(Restriction $restriction): bool => $restriction->is($code));
+        return array_filter($this->restrictions, static fn(Restriction $restriction): bool => $restriction->is($code)) !== [];
     }
 
     /**
-     * The account is not deleted, has no closing date and is not marked as closed.
+     * The account is not deleted, and its closing date or a closing restriction has not come by the day
+     * (today in Moscow by default). The directory announces closings in advance.
      */
-    public function isActive(): bool
+    public function isActive(?DateTimeImmutable $on = null): bool
     {
+        $day = MoscowDate::of($on);
+        $closing = array_filter(
+            $this->restrictions,
+            static fn(Restriction $restriction): bool => $restriction->is(RestrictionCode::AccountClosed) && $restriction->appliesOn($day),
+        );
+
         return $this->statusCode !== AccountStatus::Deleted->value
-            && !$this->closedAt instanceof DateTimeImmutable
-            && !$this->hasRestriction(RestrictionCode::AccountClosed);
+            && !MoscowDate::hasCome($this->closedAt, $day)
+            && $closing === [];
     }
 }

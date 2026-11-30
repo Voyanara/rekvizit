@@ -19,7 +19,11 @@ use XMLReader;
  */
 final class Ed807Parser implements DirectoryParser
 {
-    private const string NAMESPACE = 'urn:cbr-ru:ed:v2.0';
+    /**
+     * Every УФЭБС album since 2008 uses "urn:cbr-ru:ed:v2.0". A minor version (v2.1) would keep the structure,
+     * so any v2.x is read; another major version is refused and the installed copy stays.
+     */
+    private const string NAMESPACE_PREFIX = 'urn:cbr-ru:ed:v2.';
     private const string FULL_DIRECTORY = 'FIRR';
 
     #[Override]
@@ -32,7 +36,13 @@ final class Ed807Parser implements DirectoryParser
         $previous = libxml_use_internal_errors(true);
 
         try {
-            return $this->read(XMLReader::fromString($xml, null, LIBXML_NONET | LIBXML_COMPACT));
+            $reader = XMLReader::XML($xml, null, LIBXML_NONET | LIBXML_COMPACT);
+
+            if (!$reader instanceof XMLReader) {
+                throw DirectoryUpdateFailed::invalidFile('the XML could not be opened');
+            }
+
+            return $this->read($reader);
         } catch (ValueError $error) {
             throw DirectoryUpdateFailed::invalidFile($error->getMessage());
         } finally {
@@ -87,8 +97,13 @@ final class Ed807Parser implements DirectoryParser
 
     private function readHeader(XMLReader $reader): \DateTimeImmutable
     {
-        if ($reader->localName !== 'ED807' || $reader->namespaceURI !== self::NAMESPACE) {
-            throw DirectoryUpdateFailed::invalidFile(\sprintf('the root element is "%s", not an ED807 directory', $reader->name));
+        if ($reader->localName !== 'ED807' || !str_starts_with($reader->namespaceURI, self::NAMESPACE_PREFIX)) {
+            throw DirectoryUpdateFailed::invalidFile(\sprintf(
+                'the root element is "%s" in the namespace "%s", not an ED807 directory (%s*)',
+                $reader->name,
+                $reader->namespaceURI,
+                self::NAMESPACE_PREFIX,
+            ));
         }
 
         $type = $reader->getAttribute('InfoTypeCode');
@@ -149,10 +164,8 @@ final class Ed807Parser implements DirectoryParser
 
     private function assertWellFormed(): void
     {
-        $error = array_find(
-            libxml_get_errors(),
-            static fn(LibXMLError $error): bool => $error->level !== LIBXML_ERR_WARNING,
-        );
+        $errors = array_filter(libxml_get_errors(), static fn(LibXMLError $error): bool => $error->level !== LIBXML_ERR_WARNING);
+        $error = array_values($errors)[0] ?? null;
 
         if ($error instanceof LibXMLError) {
             throw DirectoryUpdateFailed::invalidFile(\sprintf('malformed XML at line %d: %s', $error->line, trim($error->message)));

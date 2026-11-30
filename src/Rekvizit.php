@@ -15,11 +15,14 @@ use Voyanara\Rekvizit\Banking\Application\Port\DirectorySource;
 use Voyanara\Rekvizit\Banking\Infrastructure\CbrDirectorySource;
 use Voyanara\Rekvizit\Banking\Infrastructure\Ed807Parser;
 use Voyanara\Rekvizit\Banking\Infrastructure\JsonFileBankRepository;
+use Voyanara\Rekvizit\PaymentQr\Application\PaymentQrFactory;
+use Voyanara\Rekvizit\PaymentQr\Infrastructure\DirectoryPayeeBanks;
 use Voyanara\Rekvizit\SelfEmployed\Application\SelfEmployedChecker;
 use Voyanara\Rekvizit\SelfEmployed\Infrastructure\CachedStatusSource;
 use Voyanara\Rekvizit\SelfEmployed\Infrastructure\FnsStatusSource;
 use Voyanara\Rekvizit\SelfEmployed\Infrastructure\InMemoryStatusCache;
 use Voyanara\Rekvizit\SelfEmployed\Infrastructure\Psr16StatusCache;
+use Voyanara\Rekvizit\Testing\FakeRequisites;
 
 /**
  * Entry point for plain PHP projects: builds the bank directory and its updater.
@@ -30,6 +33,8 @@ use Voyanara\Rekvizit\SelfEmployed\Infrastructure\Psr16StatusCache;
  *     Rekvizit::updater()->update();        // or: vendor/bin/rekvizit update
  *
  *     Rekvizit::selfEmployed()->isSelfEmployed('500100732259');
+ *
+ *     Rekvizit::paymentQr()->create('ООО "Ромашка"', '40702810938000000001', '044525225')->toString();
  */
 final class Rekvizit
 {
@@ -69,6 +74,15 @@ final class Rekvizit
     }
 
     /**
+     * Builds payment QR codes by ГОСТ Р 56042-2014; the bank name and the correspondent account come from
+     * the BIC directory at $path (see defaultPath()).
+     */
+    public static function paymentQr(?string $path = null, string $updateCommand = 'vendor/bin/rekvizit update'): PaymentQrFactory
+    {
+        return new PaymentQrFactory(new DirectoryPayeeBanks(self::banks($path, $updateCommand)));
+    }
+
+    /**
      * Checks the self-employed status with the FNS service (2 requests a minute from one IP address).
      *
      * Answers are cached: "self-employed" for $cacheTtl seconds, "not self-employed" for $negativeCacheTtl
@@ -100,6 +114,14 @@ final class Rekvizit
     }
 
     /**
+     * Valid random requisites for tests and seeders. With a seed, the same calls give the same values.
+     */
+    public static function fake(?int $seed = null): FakeRequisites
+    {
+        return $seed === null ? new FakeRequisites() : FakeRequisites::seeded($seed);
+    }
+
+    /**
      * Forgets the self-employed answers kept in memory.
      *
      * @internal for tests
@@ -117,9 +139,10 @@ final class Rekvizit
     public static function defaultPath(): string
     {
         $candidates = [getenv(self::PATH_VARIABLE), $_ENV[self::PATH_VARIABLE] ?? null, $_SERVER[self::PATH_VARIABLE] ?? null];
-        $fromEnvironment = array_find($candidates, static fn(mixed $value): bool => \is_string($value) && $value !== '');
 
-        return \is_string($fromEnvironment) ? $fromEnvironment : self::projectRoot() . '/var/rekvizit/bik.json';
+        $fromEnvironment = array_filter($candidates, static fn(mixed $value): bool => \is_string($value) && $value !== '');
+
+        return array_values($fromEnvironment)[0] ?? self::projectRoot() . '/var/rekvizit/bik.json';
     }
 
     private static function projectRoot(): string

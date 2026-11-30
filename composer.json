@@ -1,6 +1,6 @@
 {
     "name": "voyanara/rekvizit",
-    "description": "Russian requisites for PHP: offline Bank of Russia BIC directory (ED807) and validation of INN, KPP, OGRN, OGRNIP, SNILS and bank accounts. Framework-agnostic, with Laravel and Symfony bridges.",
+    "description": "Реквизиты РФ для PHP: проверка ИНН, КПП, ОГРН, ОГРНИП, СНИЛС и счетов, офлайн-справочник БИК ЦБ, платёжный QR по ГОСТ Р 56042, статус самозанятого, тестовые реквизиты. Russian requisites: validation, offline Bank of Russia BIC directory (ED807), payment QR codes, self-employed status. Laravel and Symfony bridges.",
     "type": "library",
     "license": "MIT",
     "keywords": [
@@ -18,7 +18,22 @@
         "cbr",
         "ed807",
         "laravel",
-        "symfony"
+        "symfony",
+        "payment-qr",
+        "qr-code",
+        "gost-r-56042",
+        "st00012",
+        "self-employed",
+        "faker",
+        "инн",
+        "кпп",
+        "огрн",
+        "снилс",
+        "бик",
+        "реквизиты",
+        "справочник бик",
+        "самозанятый",
+        "qr-код оплаты"
     ],
     "authors": [
         {
@@ -27,7 +42,7 @@
         }
     ],
     "require": {
-        "php": "^8.4",
+        "php": "^8.3",
         "ext-xmlreader": "*",
         "php-http/discovery": "^1.20",
         "psr/http-client": "^1.0",
@@ -37,6 +52,7 @@
     },
     "require-dev": {
         "ext-zip": "*",
+        "fakerphp/faker": "^1.23.1",
         "friendsofphp/php-cs-fixer": "^3.95",
         "guzzlehttp/guzzle": "^7.9 || ^8.0",
         "orchestra/testbench": "^10.0 || ^11.0",
@@ -52,7 +68,9 @@
     "suggest": {
         "ext-zip": "Required to download and unpack the Bank of Russia BIC directory.",
         "guzzlehttp/guzzle": "Any PSR-18 HTTP client works; Guzzle is the most common one.",
-        "symfony/validator": "Enables the #[Inn], #[Bik], #[BankAccount] and other constraints."
+        "symfony/validator": "Enables the #[Inn], #[Bik], #[BankAccount] and other constraints.",
+        "fakerphp/faker": "Enables FakerProvider: valid INN, KPP, OGRN, SNILS and bank accounts in model factories.",
+        "chillerlan/php-qrcode": "Renders the text of a payment QR code (PaymentQr) as an image."
     },
     "autoload": {
         "psr-4": {
@@ -80,7 +98,8 @@
             ],
             "aliases": {
                 "Banks": "Voyanara\\Rekvizit\\Laravel\\Facades\\Banks",
-                "SelfEmployed": "Voyanara\\Rekvizit\\Laravel\\Facades\\SelfEmployed"
+                "SelfEmployed": "Voyanara\\Rekvizit\\Laravel\\Facades\\SelfEmployed",
+                "PaymentQr": "Voyanara\\Rekvizit\\Laravel\\Facades\\PaymentQr"
             }
         }
     },

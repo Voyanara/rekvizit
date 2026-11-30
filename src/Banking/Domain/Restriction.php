@@ -29,6 +29,15 @@ final readonly class Restriction
         return $this->code === $code->value;
     }
 
+    /**
+     * Whether the restriction applies on the day ("Y-m-d" in Moscow). The directory announces some in advance,
+     * for example the closing of an account a month ahead. A restriction without a date always applies.
+     */
+    public function appliesOn(string $day): bool
+    {
+        return !$this->since instanceof \DateTimeImmutable || MoscowDate::hasCome($this->since, $day);
+    }
+
     public function description(): string
     {
         return $this->kind()?->label() ?? $this->code;

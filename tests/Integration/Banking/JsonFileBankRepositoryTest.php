@@ -58,7 +58,7 @@ final class JsonFileBankRepositoryTest extends TestCase
         mkdir($this->root);
         file_put_contents($this->root . '/bik.json', '{"broken":');
 
-        self::assertNull(new JsonFileBankRepository($this->root . '/bik.json')->metadata());
+        self::assertNull((new JsonFileBankRepository($this->root . '/bik.json'))->metadata());
     }
 
     public function test_saves_and_reads_back_the_whole_directory(): void
@@ -67,7 +67,7 @@ final class JsonFileBankRepositoryTest extends TestCase
         $snapshot = $this->snapshot();
         $metadata = new DirectoryMetadata($snapshot->date, new DateTimeImmutable('2026-11-30 10:00:00'), \count($snapshot->banks));
 
-        new JsonFileBankRepository($path)->save($snapshot->banks, $metadata);
+        (new JsonFileBankRepository($path))->save($snapshot->banks, $metadata);
         $repository = new JsonFileBankRepository($path);
 
         self::assertFileExists($path);
@@ -96,7 +96,7 @@ final class JsonFileBankRepositoryTest extends TestCase
         $repository->save([$snapshot->banks[0]], $second);
 
         self::assertSame(1, $repository->metadata()?->bankCount);
-        self::assertSame(1, new JsonFileBankRepository($path)->metadata()?->bankCount);
+        self::assertSame(1, (new JsonFileBankRepository($path))->metadata()?->bankCount);
         self::assertNull($repository->find($snapshot->banks[1]->bik));
         self::assertSame(['bik.json'], array_values(array_diff((array) scandir($this->root), ['.', '..'])));
     }
@@ -112,7 +112,7 @@ final class JsonFileBankRepositoryTest extends TestCase
         self::assertNull($worker->metadata());
 
         $snapshot = $this->snapshot();
-        new JsonFileBankRepository($path)->save(
+        (new JsonFileBankRepository($path))->save(
             $snapshot->banks,
             new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), \count($snapshot->banks)),
         );
@@ -129,7 +129,7 @@ final class JsonFileBankRepositoryTest extends TestCase
         $worker->save($snapshot->banks, new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), 8));
         self::assertSame(8, $worker->metadata()?->bankCount);
 
-        new JsonFileBankRepository($path)->save(
+        (new JsonFileBankRepository($path))->save(
             [$snapshot->banks[0]],
             new DirectoryMetadata(new DateTimeImmutable('2026-11-30'), new DateTimeImmutable(), 1),
         );
@@ -143,7 +143,7 @@ final class JsonFileBankRepositoryTest extends TestCase
         $path = $this->root . '/bik.json';
         $snapshot = $this->snapshot();
 
-        new JsonFileBankRepository($path)->save($snapshot->banks, new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), 8));
+        (new JsonFileBankRepository($path))->save($snapshot->banks, new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), 8));
         clearstatcache();
 
         self::assertSame(0o644, fileperms($path) & 0o777);
@@ -153,7 +153,7 @@ final class JsonFileBankRepositoryTest extends TestCase
     {
         $path = $this->root . '/bik.json';
         $snapshot = $this->snapshot();
-        new JsonFileBankRepository($path)->save($snapshot->banks, new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), 8));
+        (new JsonFileBankRepository($path))->save($snapshot->banks, new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), 8));
         $repository = new JsonFileBankRepository($path);
 
         self::assertSame(['049205677', '044525261'], $this->biks($repository, 'асв'), 'best first: by name, both are head offices');
@@ -175,7 +175,7 @@ final class JsonFileBankRepositoryTest extends TestCase
         $worker->save($snapshot->banks, new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), 8));
         self::assertCount(2, $this->biks($worker, 'асв'));
 
-        new JsonFileBankRepository($path)->save(
+        (new JsonFileBankRepository($path))->save(
             [$snapshot->banks[0]],
             new DirectoryMetadata(new DateTimeImmutable('2026-11-30'), new DateTimeImmutable(), 1),
         );
@@ -200,6 +200,6 @@ final class JsonFileBankRepositoryTest extends TestCase
 
     private function snapshot(): DirectorySnapshot
     {
-        return new Ed807Parser()->parse((string) file_get_contents(__DIR__ . '/../../Fixtures/ed807/directory.xml'));
+        return (new Ed807Parser())->parse((string) file_get_contents(__DIR__ . '/../../Fixtures/ed807/directory.xml'));
     }
 }

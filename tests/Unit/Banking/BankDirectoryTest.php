@@ -39,7 +39,7 @@ final class BankDirectoryTest extends TestCase
     {
         $this->expectExceptionMessage('vendor/bin/rekvizit update');
 
-        new BankDirectory(new InMemoryBankRepository())->get('044525225');
+        (new BankDirectory(new InMemoryBankRepository()))->get('044525225');
     }
 
     public function test_finds_a_bank_by_string_or_bik(): void
@@ -87,7 +87,7 @@ final class BankDirectoryTest extends TestCase
     {
         $this->expectException(BankDirectoryNotInstalled::class);
 
-        new BankDirectory(new InMemoryBankRepository())->search('сбер');
+        (new BankDirectory(new InMemoryBankRepository()))->search('сбер');
     }
 
     public function test_searches_banks_by_name_best_matches_first(): void
@@ -156,7 +156,7 @@ final class BankDirectoryTest extends TestCase
             }
         };
 
-        new BankDirectory($repository)->search('сбербанк', limit: 1);
+        (new BankDirectory($repository))->search('сбербанк', limit: 1);
 
         self::assertSame(1, $repository->read);
     }

@@ -49,6 +49,42 @@ final class AccountNumberTest extends TestCase
         yield 'single treasury account 40102 (Moscow)' => ['40102810545370000003', '004525988'];
         yield 'treasury account 40116 (УФК по Воронежской области)' => ['40116810945376614012', '042001100'];
         yield 'latin letter in position 6, 312' => ['30114B84600000000501', '044525312'];
+
+        // Treasury accounts (03...) are opened in the Federal Treasury, not in a bank: the chart of bank accounts has
+        // no balance account that starts with 0, and order N 515 does not apply. Real numbers do not pass its key.
+        // ЕНС, nalog.gov.ru: Казначейство России (ФНС России), счёт 03100643000000018500, БИК 017003983,
+        // ЕКС 40102810445370000059.
+        yield 'treasury account of the single tax payment (ЕНС)' => ['03100643000000018500', '017003983'];
+        // Payments administered by ИФНС in Moscow: УФК по г. Москве, БИК 004525988.
+        yield 'treasury account 03100 (Moscow)' => ['03100643000000017300', '004525988'];
+        yield 'treasury account 03212 (Moscow)' => ['03212643000000011700', '004525988'];
+    }
+
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function correspondentAccounts(): iterable
+    {
+        // Directory of 2026-11-30: the last three digits of all 937 correspondent accounts equal those of the BIK.
+        yield 'Sberbank' => ['30101810400000000225', '044525225', true];
+        yield 'national bank of South Ossetia on 30111' => ['30111810990330000199', '049033199', true];
+        yield 'single treasury account of УФК по г. Москве' => ['40102810545370000003', '004525988', true];
+        // The key of a correspondent account depends only on digits 5-6 of the BIK, so it matches here.
+        yield 'АО "ТБанк" for the BIK of Sberbank' => ['30101810145250000974', '044525225', false];
+        yield 'wrong key' => ['30101810400000000224', '044525225', false];
+        yield 'a client account' => ['40702810138250123017', '044525225', false];
+    }
+
+    #[DataProvider('correspondentAccounts')]
+    public function test_knows_whether_an_account_is_the_correspondent_account_of_a_bik(string $account, string $bik, bool $expected): void
+    {
+        self::assertSame($expected, AccountNumber::fromString($account)->isCorrespondentAccountOf(Bik::fromString($bik)));
+    }
+
+    public function test_knows_treasury_accounts(): void
+    {
+        self::assertTrue(AccountNumber::fromString('03100643000000018500')->isTreasuryAccount());
+        self::assertFalse(AccountNumber::fromString('40102810545370000003')->isTreasuryAccount());
     }
 
     #[DataProvider('accounts_matching_their_bik')]

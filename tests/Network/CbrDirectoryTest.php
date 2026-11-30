@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use Voyanara\Rekvizit\Banking\Application\BankDirectory;
+use Voyanara\Rekvizit\Banking\Domain\Bank;
 use Voyanara\Rekvizit\Banking\Domain\Bik;
 use Voyanara\Rekvizit\Banking\Domain\DirectoryMetadata;
 use Voyanara\Rekvizit\Banking\Infrastructure\CbrDirectorySource;
@@ -23,12 +24,13 @@ final class CbrDirectoryTest extends TestCase
 {
     public function test_the_published_directory_can_be_downloaded_and_read(): void
     {
-        $snapshot = new Ed807Parser()->parse(new CbrDirectorySource()->fetch());
+        $snapshot = (new Ed807Parser())->parse((new CbrDirectorySource())->fetch());
 
         self::assertGreaterThan(1000, \count($snapshot->banks));
         self::assertGreaterThan(new \DateTimeImmutable('-10 days'), $snapshot->date);
 
-        $sberbank = array_find($snapshot->banks, static fn($bank): bool => $bank->bik->equals(Bik::fromString('044525225')));
+        $found = array_filter($snapshot->banks, static fn(Bank $bank): bool => $bank->bik->equals(Bik::fromString('044525225')));
+        $sberbank = array_values($found)[0] ?? null;
         self::assertNotNull($sberbank);
         self::assertSame('30101810400000000225', $sberbank->correspondentAccount()?->number->value);
 

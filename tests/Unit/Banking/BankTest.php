@@ -110,6 +110,52 @@ final class BankTest extends TestCase
         self::assertNull($this->account('30101810400000000225', 'ZZZZ')->type());
     }
 
+    /**
+     * The directory announces closings in advance: on 2026-11-30 the correspondent accounts of Филиал "Открытие"
+     * АО "БМ-Банк" (044525615) and ООО "ХКФ Банк" (044525245) had CLRS from 2026-12-30.
+     */
+    public function test_an_account_closed_from_a_future_date_works_until_then(): void
+    {
+        $account = $this->account('30101810400000000225', 'CRSA', restrictions: [
+            new Restriction('CLRS', new DateTimeImmutable('2026-12-30')),
+        ]);
+        $bank = $this->sberbank(accounts: [$account]);
+
+        self::assertTrue($account->isActive(new DateTimeImmutable('2026-11-30')));
+        self::assertTrue($account->isActive(new DateTimeImmutable('2026-12-29 23:59', new \DateTimeZone('Europe/Moscow'))));
+        self::assertFalse($account->isActive(new DateTimeImmutable('2026-12-30')));
+        self::assertSame('30101810400000000225', $bank->correspondentAccount(new DateTimeImmutable('2026-11-30'))?->number->value);
+        self::assertNull($bank->correspondentAccount(new DateTimeImmutable('2027-01-01')));
+    }
+
+    public function test_an_account_with_a_future_closing_date_works_until_then(): void
+    {
+        $account = $this->account('30101810400000000225', 'CRSA', closedAt: new DateTimeImmutable('2026-12-30'));
+
+        self::assertTrue($account->isActive(new DateTimeImmutable('2026-11-30')));
+        self::assertFalse($account->isActive(new DateTimeImmutable('2026-12-30')));
+    }
+
+    public function test_a_licence_revoked_from_a_future_date_keeps_the_bank_active_until_then(): void
+    {
+        $bank = $this->sberbank(restrictions: [new Restriction('LWRS', new DateTimeImmutable('2026-12-30'))]);
+
+        self::assertTrue($bank->isActive(new DateTimeImmutable('2026-11-30')));
+        self::assertFalse($bank->isActive(new DateTimeImmutable('2026-12-30')));
+        self::assertFalse($this->sberbank(excludedAt: new DateTimeImmutable('2026-12-30'))->isActive(new DateTimeImmutable('2026-12-30')));
+        self::assertTrue($this->sberbank(excludedAt: new DateTimeImmutable('2026-12-30'))->isActive(new DateTimeImmutable('2026-12-29')));
+    }
+
+    public function test_the_day_is_taken_in_moscow_time(): void
+    {
+        $account = $this->account('30101810400000000225', 'CRSA', restrictions: [
+            new Restriction('CLRS', new DateTimeImmutable('2026-12-30', new \DateTimeZone('Europe/Moscow'))),
+        ]);
+
+        // 2026-12-29 22:00 UTC is already 2026-12-30 01:00 in Moscow.
+        self::assertFalse($account->isActive(new DateTimeImmutable('2026-12-29 22:00', new \DateTimeZone('UTC'))));
+    }
+
     public function test_restriction_describes_itself(): void
     {
         $known = new Restriction('SDRS', new DateTimeImmutable('2025-05-05'), Bik::fromString('044525974'));

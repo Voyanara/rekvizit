@@ -192,7 +192,7 @@ final class FnsStatusSourceTest extends TestCase
         $client = new FakeHttpClient($this->json(200, ['status' => true]));
         $factory = new HttpFactory();
 
-        new FnsStatusSource($client, $factory, $factory, 'https://npd-proxy.test/status')
+        (new FnsStatusSource($client, $factory, $factory, 'https://npd-proxy.test/status'))
             ->fetch(Inn::fromString(self::INN), new DateTimeImmutable('2026-11-30'));
 
         self::assertSame('https://npd-proxy.test/status', (string) $client->requests[0]->getUri());
@@ -202,7 +202,7 @@ final class FnsStatusSourceTest extends TestCase
     {
         $factory = new HttpFactory();
 
-        return new FnsStatusSource($client, $factory, $factory)->fetch(Inn::fromString(self::INN), new DateTimeImmutable($date));
+        return (new FnsStatusSource($client, $factory, $factory))->fetch(Inn::fromString(self::INN), new DateTimeImmutable($date));
     }
 
     /**

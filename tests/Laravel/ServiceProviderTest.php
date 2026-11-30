@@ -75,9 +75,11 @@ final class ServiceProviderTest extends TestCase
         $schedule = $this->app?->make(Schedule::class);
         self::assertInstanceOf(Schedule::class, $schedule);
 
-        return array_find(
+        $events = array_filter(
             $schedule->events(),
             static fn(Event $event): bool => str_contains((string) $event->command, 'rekvizit:update'),
         );
+
+        return array_values($events)[0] ?? null;
     }
 }

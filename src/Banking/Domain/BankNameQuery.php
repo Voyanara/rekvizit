@@ -87,7 +87,7 @@ final readonly class BankNameQuery
      */
     public function matches(string $normalizedText): bool
     {
-        return array_all($this->words, static fn(string $word): bool => str_contains($normalizedText, $word));
+        return $this->containsEveryWord($normalizedText);
     }
 
     /**
@@ -100,9 +100,24 @@ final readonly class BankNameQuery
             return 0;
         }
 
-        $name = ' ' . $normalizedName;
+        return $this->containsEveryWord(' ' . $normalizedName, ' ') ? 1 : 2;
+    }
 
-        return array_all($this->words, static fn(string $word): bool => str_contains($name, ' ' . $word)) ? 1 : 2;
+    /**
+     * Whether every word of the query, after the prefix, occurs in the text.
+     *
+     * A loop rather than array_filter(): search calls it for every participant, and the loop stops at the first
+     * missing word without building an array.
+     */
+    private function containsEveryWord(string $text, string $prefix = ''): bool
+    {
+        foreach ($this->words as $word) {
+            if (!str_contains($text, $prefix . $word)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

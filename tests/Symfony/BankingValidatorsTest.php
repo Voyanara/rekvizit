@@ -105,7 +105,7 @@ final class BankingValidatorsTest extends TestCase
 
     private function installedDirectory(): BankDirectory
     {
-        $snapshot = new Ed807Parser()->parse(ZipFixture::directoryXml());
+        $snapshot = (new Ed807Parser())->parse(ZipFixture::directoryXml());
         $repository = new InMemoryBankRepository();
         $repository->save($snapshot->banks, new DirectoryMetadata($snapshot->date, new DateTimeImmutable(), \count($snapshot->banks)));
 

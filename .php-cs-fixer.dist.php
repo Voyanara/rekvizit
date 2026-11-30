@@ -6,11 +6,11 @@ use PhpCsFixer\Config;
 use PhpCsFixer\Finder;
 use PhpCsFixer\Runner\Parallel\ParallelConfigFactory;
 
-$finder = new Finder()
+$finder = (new Finder())
     ->in(array_filter([__DIR__ . '/src', __DIR__ . '/tests', __DIR__ . '/config'], is_dir(...)))
     ->append([__FILE__, __DIR__ . '/rector.php']);
 
-return new Config()
+return (new Config())
     ->setRiskyAllowed(true)
     ->setParallelConfig(ParallelConfigFactory::detect())
     ->setCacheFile(__DIR__ . '/.cache/php-cs-fixer.cache')
@@ -18,7 +18,9 @@ return new Config()
     ->setRules([
         '@PER-CS' => true,
         '@PER-CS:risky' => true,
-        '@PHP84Migration' => true,
+        '@PHP83Migration' => true,
+        // PHP 8.3 needs (new Foo())->bar(): the form without parentheses is PHP 8.4 syntax.
+        'new_expression_parentheses' => ['use_parentheses' => true],
         'declare_strict_types' => true,
         'strict_comparison' => true,
         'strict_param' => true,

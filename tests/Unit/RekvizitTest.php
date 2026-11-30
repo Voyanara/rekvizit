@@ -6,6 +6,7 @@ namespace Voyanara\Rekvizit\Tests\Unit;
 
 use Override;
 use PHPUnit\Framework\TestCase;
+use Voyanara\Rekvizit\Banking\Application\Exception\BankDirectoryNotInstalled;
 use Voyanara\Rekvizit\Rekvizit;
 
 final class RekvizitTest extends TestCase
@@ -40,5 +41,14 @@ final class RekvizitTest extends TestCase
         unset($_ENV[Rekvizit::PATH_VARIABLE]);
         $_SERVER[Rekvizit::PATH_VARIABLE] = '/srv/from-server.json';
         self::assertSame('/srv/from-server.json', Rekvizit::defaultPath());
+    }
+
+    public function test_the_payment_qr_factory_reads_the_bank_from_the_directory_at_the_given_path(): void
+    {
+        $this->expectException(BankDirectoryNotInstalled::class);
+        $this->expectExceptionMessage('php artisan rekvizit:update');
+
+        Rekvizit::paymentQr('/nonexistent/bik.json', 'php artisan rekvizit:update')
+            ->create('Получатель', '40702810138250123017', '044525225');
     }
 }

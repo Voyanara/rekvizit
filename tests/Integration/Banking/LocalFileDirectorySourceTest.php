@@ -20,7 +20,7 @@ final class LocalFileDirectorySourceTest extends TestCase
         file_put_contents($path, ZipFixture::directory());
 
         try {
-            self::assertSame(ZipFixture::directoryXml(), new LocalFileDirectorySource($path)->fetch());
+            self::assertSame(ZipFixture::directoryXml(), (new LocalFileDirectorySource($path))->fetch());
         } finally {
             unlink($path);
         }
@@ -30,7 +30,7 @@ final class LocalFileDirectorySourceTest extends TestCase
     {
         $path = __DIR__ . '/../../Fixtures/ed807/directory.xml';
 
-        self::assertSame(ZipFixture::directoryXml(), new LocalFileDirectorySource($path)->fetch());
+        self::assertSame(ZipFixture::directoryXml(), (new LocalFileDirectorySource($path))->fetch());
     }
 
     public function test_refuses_a_file_larger_than_the_limit(): void
@@ -38,7 +38,7 @@ final class LocalFileDirectorySourceTest extends TestCase
         $this->expectException(DirectoryUpdateFailed::class);
         $this->expectExceptionMessage('larger than');
 
-        new LocalFileDirectorySource(__DIR__ . '/../../Fixtures/ed807/directory.xml', maxBytes: 1000)->fetch();
+        (new LocalFileDirectorySource(__DIR__ . '/../../Fixtures/ed807/directory.xml', maxBytes: 1000))->fetch();
     }
 
     public function test_reports_a_missing_file(): void
@@ -46,6 +46,6 @@ final class LocalFileDirectorySourceTest extends TestCase
         $this->expectException(DirectoryUpdateFailed::class);
         $this->expectExceptionMessage('/missing/20261130ED01OSBR.zip');
 
-        new LocalFileDirectorySource('/missing/20261130ED01OSBR.zip')->fetch();
+        (new LocalFileDirectorySource('/missing/20261130ED01OSBR.zip'))->fetch();
     }
 }

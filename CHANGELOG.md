@@ -6,6 +6,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Payment QR codes, test data and PHP 8.3.
+
+### Added
+
+- Payment QR codes by ГОСТ Р 56042-2014: `Rekvizit::paymentQr()->create($payee, $account, $bik, amount: ..., purpose: ...)`
+  (the `PaymentQr` facade in Laravel) returns the `ST00012|Name=...|PersonalAcc=...` text for any QR library.
+  The bank name and the correspondent account come from the BIC directory; the account key is checked against the
+  BIK, the correspondent account must belong to the bank (its last three digits are those of the BIK), and an unknown
+  or inactive bank, a text over the limits of the standard or a line break throws `InvalidPaymentDetails`.
+  Bank names over 45 characters are shortened; another separator is chosen when a value contains `|`. Additional
+  fields of the standard (`CBC`, `OKTMO`, `UIN`, `PersAcc`, ...) go into `extra`. `Amount::rubles('1500.00')` and
+  `Amount::kopecks(150000)` never use floats. `PaymentQr::create()` builds a code without the directory.
+- `AccountNumber::isCorrespondentAccountOf($bik)` and `AccountNumber::isTreasuryAccount()`.
+- `Bank::isActive()`, `Bank::correspondentAccount()` and `BankAccount::isActive()` take an optional day
+  (today in Moscow by default).
+- Valid test data: `Rekvizit::fake()` (`Rekvizit::fake(seed: 42)` for repeatable values) generates INN of
+  organisations and people, KPP, OGRN, OGRNIP, SNILS, BIKs of large banks and accounts with the right key for a BIK.
+  `Testing\FakerProvider` adds them to FakerPHP; in Laravel it is added to `fake()` automatically.
+
+### Fixed
+
+- Treasury accounts (`03100...`, `03212...`) are valid for any BIK: they are opened in the Federal Treasury and have
+  no control key, so the `bank_account` rule, `#[BankAccount]` and `AccountNumber::isValidFor()` rejected real
+  details such as the single tax payment account 03100643000000018500.
+- A closing or a licence revocation that the directory announces for a later date no longer counts before that day.
+  On 2026-11-30 the correspondent accounts of 9 working banks (for example Филиал "Открытие" АО "БМ-Банк" and
+  ООО "ХКФ Банк", closing on 2026-12-30) were reported as missing.
+
+### Changed
+
+- PHP 8.3 is supported (was 8.4+). CI runs the tests on PHP 8.3, 8.4 and 8.5.
+- The BIC directory parser accepts any `urn:cbr-ru:ed:v2.x` namespace, so a minor version of a future УФЭБС album
+  does not stop the updates; another major version is still refused and the installed copy stays.
+- The documentation is in Russian by default (`README.md`); the English one moved to `README.en.md`.
+  The package description and keywords on Packagist are in Russian as well. Supported versions of PHP, Laravel
+  and Symfony are listed in the installation section.
+
 ## [0.2.0] - 2026-11-30
 
 Search banks by name and check the self-employed status.

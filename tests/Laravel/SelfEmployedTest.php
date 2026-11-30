@@ -70,7 +70,7 @@ final class SelfEmployedTest extends TestCase
 
         $store = $this->app?->make(\Illuminate\Contracts\Cache\Factory::class)->store('array')->getStore();
         self::assertInstanceOf(\Illuminate\Cache\ArrayStore::class, $store);
-        $dump = serialize(new \ReflectionProperty($store, 'storage')->getValue($store));
+        $dump = serialize((new \ReflectionProperty($store, 'storage'))->getValue($store));
         self::assertStringContainsString('rekvizit.npd.', $dump);
         self::assertStringNotContainsString(self::INN, $dump);
     }

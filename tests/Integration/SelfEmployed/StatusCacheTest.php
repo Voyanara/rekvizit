@@ -146,11 +146,11 @@ final class StatusCacheTest extends TestCase
         $first = new ArrayCache();
         $second = new ArrayCache();
 
-        new Psr16StatusCache($first, 'one')->put($this->answer(true), 60);
-        new Psr16StatusCache($second, 'two')->put($this->answer(true), 60);
+        (new Psr16StatusCache($first, 'one'))->put($this->answer(true), 60);
+        (new Psr16StatusCache($second, 'two'))->put($this->answer(true), 60);
 
         self::assertNotSame(array_keys($first->values), array_keys($second->values));
-        self::assertNull(new Psr16StatusCache($first, 'two')->get($this->inn(), new DateTimeImmutable('2026-11-30')));
+        self::assertNull((new Psr16StatusCache($first, 'two'))->get($this->inn(), new DateTimeImmutable('2026-11-30')));
     }
 
     public function test_psr16_damaged_value_is_a_miss(): void

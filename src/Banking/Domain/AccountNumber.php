@@ -120,10 +120,36 @@ final readonly class AccountNumber implements Stringable
 
     /**
      * Whether the control key (the 9th digit) is correct for an account opened with this BIK.
+     * A treasury account has no key and matches any BIK, see isTreasuryAccount().
      */
     public function matches(Bik $bik): bool
     {
-        return $this->keyMatches($this->conditionalNumber($bik));
+        return $this->isTreasuryAccount() || $this->keyMatches($this->conditionalNumber($bik));
+    }
+
+    /**
+     * Whether this is the correspondent account of the participant with the BIK, as payment documents give it.
+     * A correspondent account or subaccount (301..., also 30111 of some foreign national banks) ends with the last
+     * three digits of the BIK (true for all 937 of them in the directory of 2026-11-30); a Federal Treasury office
+     * gives its single treasury account (40102). Both are opened at the Bank of Russia, so their key uses its rule.
+     */
+    public function isCorrespondentAccountOf(Bik $bik): bool
+    {
+        $isOwnAccount = str_starts_with($this->value, '301')
+            ? substr($this->value, -3) === substr($bik->value, -3)
+            : $this->balanceAccount() === '40102';
+
+        return $isOwnAccount && $this->matchesAtBankOfRussia($bik);
+    }
+
+    /**
+     * A treasury account (03100, 03212, ...): opened in the Federal Treasury, not in a bank. The chart of bank
+     * accounts has no balance account starting with 0, and the key of order N 515 does not apply to it: the
+     * published treasury accounts of the FNS do not pass it.
+     */
+    public function isTreasuryAccount(): bool
+    {
+        return str_starts_with($this->value, '03');
     }
 
     /**

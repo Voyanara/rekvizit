@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Voyanara\Rekvizit\Laravel;
 
+use Faker\Generator as FakerGenerator;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Config\Repository;
@@ -35,11 +36,14 @@ use Voyanara\Rekvizit\Laravel\Rules\Ogrn;
 use Voyanara\Rekvizit\Laravel\Rules\Ogrnip;
 use Voyanara\Rekvizit\Laravel\Rules\RequisiteRule;
 use Voyanara\Rekvizit\Laravel\Rules\Snils;
+use Voyanara\Rekvizit\PaymentQr\Application\PaymentQrFactory;
+use Voyanara\Rekvizit\PaymentQr\Infrastructure\DirectoryPayeeBanks;
 use Voyanara\Rekvizit\SelfEmployed\Application\Port\StatusSource;
 use Voyanara\Rekvizit\SelfEmployed\Application\SelfEmployedChecker;
 use Voyanara\Rekvizit\SelfEmployed\Infrastructure\CachedStatusSource;
 use Voyanara\Rekvizit\SelfEmployed\Infrastructure\FnsStatusSource;
 use Voyanara\Rekvizit\SelfEmployed\Infrastructure\Psr16StatusCache;
+use Voyanara\Rekvizit\Testing\FakerProvider;
 
 final class RekvizitServiceProvider extends ServiceProvider
 {
@@ -73,7 +77,37 @@ final class RekvizitServiceProvider extends ServiceProvider
             ),
         );
 
+        $this->app->singleton(
+            PaymentQrFactory::class,
+            static fn(Container $app): PaymentQrFactory => new PaymentQrFactory(
+                new DirectoryPayeeBanks($app->make(BankDirectory::class)),
+            ),
+        );
+
         $this->registerSelfEmployed();
+        $this->registerFaker();
+    }
+
+    /**
+     * Adds valid requisites to fake() and the $this->faker of model factories when FakerPHP is installed.
+     * Laravel keeps one Faker per locale but binds it with bind(), so every make() runs this callback again
+     * on the same generator: the provider is added only once.
+     */
+    private function registerFaker(): void
+    {
+        if (!class_exists(FakerGenerator::class)) {
+            return;
+        }
+
+        $this->app->afterResolving(FakerGenerator::class, static function (FakerGenerator $faker): void {
+            /** @var list<object> $providers */
+            $providers = $faker->getProviders();
+            $added = array_filter($providers, static fn(object $provider): bool => $provider instanceof FakerProvider);
+
+            if ($added === []) {
+                $faker->addProvider(new FakerProvider($faker));
+            }
+        });
     }
 
     /**

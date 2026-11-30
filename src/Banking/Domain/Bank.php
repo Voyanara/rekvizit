@@ -52,27 +52,35 @@ final readonly class Bank
 
     public function hasRestriction(RestrictionCode $code): bool
     {
-        return array_any($this->restrictions, static fn(Restriction $restriction): bool => $restriction->is($code));
+        return array_filter($this->restrictions, static fn(Restriction $restriction): bool => $restriction->is($code)) !== [];
     }
 
     /**
-     * The participant is not deleted, not excluded from the directory and its licence is not revoked.
+     * The participant is not deleted, and neither its exclusion from the directory nor the revocation of its licence
+     * has come by the day (today in Moscow by default).
      */
-    public function isActive(): bool
+    public function isActive(?DateTimeImmutable $on = null): bool
     {
+        $day = MoscowDate::of($on);
+        $revocations = array_filter(
+            $this->restrictions,
+            static fn(Restriction $restriction): bool => $restriction->is(RestrictionCode::LicenceRevoked) && $restriction->appliesOn($day),
+        );
+
         return $this->statusCode !== ParticipantStatus::Deleted->value
-            && !$this->excludedAt instanceof DateTimeImmutable
-            && !$this->hasRestriction(RestrictionCode::LicenceRevoked);
+            && !MoscowDate::hasCome($this->excludedAt, $day)
+            && $revocations === [];
     }
 
     /**
      * The working correspondent account, or null when the participant has none. For a Federal Treasury office
      * it is the single treasury account (40102), which payment documents give as the correspondent account.
+     * An account that closes later is still working before that day (today in Moscow by default).
      */
-    public function correspondentAccount(): ?BankAccount
+    public function correspondentAccount(?DateTimeImmutable $on = null): ?BankAccount
     {
-        return $this->activeAccountOfType(AccountType::Correspondent)
-            ?? $this->activeAccountOfType(AccountType::SingleTreasury);
+        return $this->activeAccountOfType(AccountType::Correspondent, $on)
+            ?? $this->activeAccountOfType(AccountType::SingleTreasury, $on);
     }
 
     /**
@@ -83,11 +91,13 @@ final readonly class Bank
         return $this->swiftCodes[0] ?? null;
     }
 
-    private function activeAccountOfType(AccountType $type): ?BankAccount
+    private function activeAccountOfType(AccountType $type, ?DateTimeImmutable $on): ?BankAccount
     {
-        return array_find(
+        $accounts = array_filter(
             $this->accounts,
-            static fn(BankAccount $account): bool => $account->typeCode === $type->value && $account->isActive(),
+            static fn(BankAccount $account): bool => $account->typeCode === $type->value && $account->isActive($on),
         );
+
+        return array_values($accounts)[0] ?? null;
     }
 }
