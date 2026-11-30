@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Voyanara\Rekvizit\Tests\Integration\Banking;
+
+use DateTimeImmutable;
+use FilesystemIterator;
+use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
+use Voyanara\Rekvizit\Banking\Domain\Bik;
+use Voyanara\Rekvizit\Banking\Domain\DirectoryMetadata;
+use Voyanara\Rekvizit\Banking\Domain\DirectorySnapshot;
+use Voyanara\Rekvizit\Banking\Infrastructure\Ed807Parser;
+use Voyanara\Rekvizit\Banking\Infrastructure\JsonFileBankRepository;
+
+final class JsonFileBankRepositoryTest extends TestCase
+{
+    private string $root;
+
+    protected function setUp(): void
+    {
+        $this->root = sys_get_temp_dir() . '/rekvizit-test-' . bin2hex(random_bytes(6));
+    }
+
+    protected function tearDown(): void
+    {
+        if (!is_dir($this->root)) {
+            return;
+        }
+
+        $files = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($this->root, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST,
+        );
+
+        /** @var SplFileInfo $file */
+        foreach ($files as $file) {
+            $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+        }
+
+        rmdir($this->root);
+    }
+
+    public function test_reports_a_missing_directory_as_not_installed(): void
+    {
+        $repository = new JsonFileBankRepository($this->root . '/bik.json');
+
+        self::assertNull($repository->metadata());
+        self::assertNull($repository->find(Bik::fromString('044525225')));
+    }
+
+    public function test_treats_a_damaged_file_as_not_installed(): void
+    {
+        mkdir($this->root);
+        file_put_contents($this->root . '/bik.json', '{"broken":');
+
+        self::assertNull(new JsonFileBankRepository($this->root . '/bik.json')->metadata());
+    }
+
+    public function test_saves_and_reads_back_the_whole_directory(): void
+    {
+        $path = $this->root . '/nested/bik.json';
+        $snapshot = $this->snapshot();
+        $metadata = new DirectoryMetadata($snapshot->date, new DateTimeImmutable('2026-11-30 10:00:00'), \count($snapshot->banks));
+
+        new JsonFileBankRepository($path)->save($snapshot->banks, $metadata);
+        $repository = new JsonFileBankRepository($path);
+
+        self::assertFileExists($path);
+        self::assertSame('2026-11-29', $repository->metadata()?->directoryDate->format('Y-m-d'));
+        self::assertSame('2026-11-30 10:00:00', $repository->metadata()->updatedAt->format('Y-m-d H:i:s'));
+        self::assertSame(8, $repository->metadata()->bankCount);
+
+        foreach ($snapshot->banks as $bank) {
+            self::assertEquals($bank, $repository->find($bank->bik), $bank->bik->value);
+        }
+
+        self::assertNull($repository->find(Bik::fromString('000000000')));
+    }
+
+    public function test_replaces_the_previous_copy_without_leaving_temporary_files(): void
+    {
+        $path = $this->root . '/bik.json';
+        $snapshot = $this->snapshot();
+        $first = new DirectoryMetadata(new DateTimeImmutable('2026-11-01'), new DateTimeImmutable('2026-11-01'), 8);
+        $second = new DirectoryMetadata(new DateTimeImmutable('2026-11-29'), new DateTimeImmutable('2026-11-30'), 1);
+
+        $repository = new JsonFileBankRepository($path);
+        $repository->save($snapshot->banks, $first);
+        $repository->save([$snapshot->banks[0]], $second);
+
+        self::assertSame(1, $repository->metadata()?->bankCount);
+        self::assertSame(1, new JsonFileBankRepository($path)->metadata()?->bankCount);
+        self::assertNull($repository->find($snapshot->banks[1]->bik));
+        self::assertSame(['bik.json'], array_values(array_diff((array) scandir($this->root), ['.', '..'])));
+    }
+
+    private function snapshot(): DirectorySnapshot
+    {
+        return new Ed807Parser()->parse((string) file_get_contents(__DIR__ . '/../../Fixtures/ed807/directory.xml'));
+    }
+}
