@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-30
+
+The release of 0.3.0 with a green CI. Nothing changes for users of the package.
+
 ### Fixed
 
 - CI: the tests need FakerPHP 1.24+. FakerPHP 1.23 triggers PHP 8.4 deprecations (implicitly nullable parameters),
@@ -172,7 +176,8 @@ First preview. The API may still change before 0.1.0.
 - Domain model of the Bank of Russia BIC directory: `Bank`, `BankAccount`, `Address`,
   `Restriction` and enums with the official code descriptions.
 
-[Unreleased]: https://github.com/Voyanara/rekvizit/compare/0.3.0...HEAD
+[Unreleased]: https://github.com/Voyanara/rekvizit/compare/0.3.1...HEAD
+[0.3.1]: https://github.com/Voyanara/rekvizit/compare/0.3.0...0.3.1
 [0.3.0]: https://github.com/Voyanara/rekvizit/compare/0.2.0...0.3.0
 [0.2.0]: https://github.com/Voyanara/rekvizit/compare/0.1.3...0.2.0
 [0.1.3]: https://github.com/Voyanara/rekvizit/compare/0.1.2...0.1.3
