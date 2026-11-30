@@ -85,6 +85,9 @@ final class InnTest extends TestCase
     #[DataProvider('invalid_values')]
     public function test_rejects_an_invalid_value(string $value, InvalidReason $reason): void
     {
+        self::assertNull(Inn::tryFrom($value));
+        self::assertFalse(Inn::isValid($value));
+
         try {
             Inn::fromString($value);
             self::fail('InvalidRequisite was not thrown.');
@@ -93,13 +96,6 @@ final class InnTest extends TestCase
             self::assertSame($reason, $exception->reason);
             self::assertSame($value, $exception->value);
         }
-    }
-
-    #[DataProvider('invalid_values')]
-    public function test_try_from_returns_null_for_an_invalid_value(string $value): void
-    {
-        self::assertNull(Inn::tryFrom($value));
-        self::assertFalse(Inn::isValid($value));
     }
 
     public function test_try_from_and_is_valid_accept_a_valid_value(): void
