@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/packagist/l/voyanara/rekvizit)](LICENSE)
 
 Russian requisites for PHP 8.4+: validation of INN, KPP, OGRN, OGRNIP, SNILS, BIK and bank accounts,
-and an offline Bank of Russia BIC directory. Framework-agnostic core; Laravel and Symfony bridges are coming next.
+and an offline Bank of Russia BIC directory. Framework-agnostic core with a Laravel bridge; a Symfony bridge is next.
 
 ## Installation
 
@@ -64,7 +64,38 @@ The package never goes to the network on its own. Until the directory is downloa
 On a server without internet access, download the archive elsewhere and import it:
 `vendor/bin/rekvizit update --from=20261130ED01OSBR.zip`.
 
-Full documentation in English and Russian comes with the framework bridges.
+## Laravel
+
+The service provider is discovered automatically. Download the directory once:
+
+```bash
+php artisan rekvizit:update   # also: --from=<downloaded archive>
+php artisan rekvizit:status
+```
+
+After that the scheduler refreshes it every day at 21:30 Moscow time (`rekvizit.schedule`, set it to
+`null` to disable). The directory status is shown in `php artisan about`.
+
+```php
+use Voyanara\Rekvizit\Laravel\Facades\Banks;
+use Voyanara\Rekvizit\Laravel\Rules\BankAccount;
+use Voyanara\Rekvizit\Laravel\Rules\Bik;
+use Voyanara\Rekvizit\Laravel\Rules\Inn;
+
+Banks::find('044525225')?->name; // "ПАО Сбербанк"
+
+$request->validate([
+    'inn'     => ['required', Inn::legalEntity()],   // or 'inn', 'inn:legal', 'inn:individual'
+    'kpp'     => ['required', 'kpp'],
+    'bik'     => ['required', Bik::active()],        // or 'bik', 'bik:exists', 'bik:active'
+    'account' => ['required', new BankAccount('bik')], // or 'bank_account:bik'
+]);
+```
+
+Rules: `Inn`, `Kpp`, `Ogrn`, `Ogrnip`, `Snils`, `Bik`, `BankAccount`; messages in English and Russian
+(`php artisan vendor:publish --tag=rekvizit-lang`). Configuration: `php artisan vendor:publish --tag=rekvizit-config`.
+
+Full documentation in English and Russian comes with the Symfony bridge.
 
 ## License
 
